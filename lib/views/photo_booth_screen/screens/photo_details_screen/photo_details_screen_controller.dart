@@ -70,16 +70,14 @@ class PhotoDetailsScreenController extends ScreenControllerBase<PhotoDetailsScre
     if (!viewModel.printEnabled) return;
     await showUserDialog(
       barrierDismissible: false,
-      dialog: Observer(builder: (_) {
-        return PrintDialog(
-          isThreePhotoCollage: viewModel.isThreePhotoCollage ?? false,
-          onPrintPressed: (size, copies) {
-            navigator.pop();
-            onConfirmPrint(size, copies);
-          },
-          onCancel: () => navigator.pop(),
-        );
-      }),
+      dialog: PrintDialog(
+        isThreePhotoCollage: viewModel.isThreePhotoCollage ?? false,
+        onPrintPressed: (size, copies) {
+          navigator.pop();
+          onConfirmPrint(size, copies);
+        },
+        onCancel: () => navigator.pop(),
+      ),
     );
   }
 
