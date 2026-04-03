@@ -1,4 +1,5 @@
 export 'app_action.dart';
+export 'app_action_call.dart';
 export 'app_release.dart';
 export 'app_version_info.dart';
 export 'capture_state.dart';
