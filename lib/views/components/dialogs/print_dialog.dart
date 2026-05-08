@@ -7,12 +7,12 @@ import 'package:momento_booth/managers/printing_manager.dart';
 import 'package:momento_booth/models/app_action.dart';
 import 'package:momento_booth/models/settings.dart';
 import 'package:momento_booth/utils/speech_phrases.dart';
+import 'package:momento_booth/views/base/has_actions_mixin.dart';
 import 'package:momento_booth/views/components/buttons/photo_booth_filled_button.dart';
 import 'package:momento_booth/views/components/buttons/photo_booth_outlined_button.dart';
-import 'package:momento_booth/views/components/dialogs/dialog_actions_mixin.dart';
 import 'package:momento_booth/views/components/dialogs/modal_dialog.dart';
 
-class PrintDialog extends StatefulWidget with DialogActionsMixin {
+class PrintDialog extends StatefulWidget {
 
   final VoidCallback onCancel;
 
@@ -33,37 +33,98 @@ class PrintDialog extends StatefulWidget with DialogActionsMixin {
   @override
   State<PrintDialog> createState() => _PrintDialogState();
 
-  @override
-  List<AppAction> get actions => [
-    AppAction(
-      name: "cancel",
-      callback: (_, response) { onCancel(); response(true, "Cancel button pressed"); },
-      title: 'Cancel',
-      description: 'Presses the cancel button in the print dialog.',
-      examples: cancelPhrases
-    ),
-    // Todo add arguments
-    AppAction(
-      name: "print",
-      callback: (_, response) { onPrintPressed(PrintSize.normal, 1); response(true, "Print button pressed"); },
-      title: 'Print',
-      description: 'Presses the print button in the print dialog.',
-      examples: printPhrases
-    ),
-  ];
-
-  @override
-  String get scopeName => "Print Dialog";
-
 }
 
-class _PrintDialogState extends State<PrintDialog> {
+class _PrintDialogState extends State<PrintDialog> with HasActionsMixin {
 
   /// The print sizes users choose from. Split prints follow from the photo, so they are not a choice.
   List<PrintSize> get _choices => getIt<PrintingManager>().choosableSizes(isThreePhotoCollage: widget.isThreePhotoCollage);
 
   int numPrints = 1;
   late PrintSize printSize = _choices.firstOrNull ?? PrintSize.normal;
+
+  String get sizeEnumOptions => _choices.map((e) => '"${e.name}"').join(", ");
+
+  @override
+  List<AppAction> get actions => [
+    AppAction(
+      name: "cancel",
+      callback: (_, response) { widget.onCancel(); response(true, "Cancel button pressed"); },
+      title: 'Cancel',
+      description: 'Presses the cancel button in the print dialog.',
+      examples: cancelPhrases
+    ),
+    AppAction(
+      name: "set_copies",
+      callback: setCopiesAPI,
+      title: 'Set Copies',
+      description: 'Sets the number of copies to print.',
+      inputSchema: '{ "type": "object", "properties": { "copies": { "type": "integer", "description": "The number of copies to print", "minimum": 1, "maximum": ${widget.maxPrints} } }, "required": ["copies"], "additionalProperties": false }'
+    ),
+    AppAction(
+      name: "set_size",
+      callback: setSizeAPI,
+      title: 'Set Size',
+      description: 'Sets the print size.',
+      inputSchema: '{ "type": "object", "properties": { "size": { "enum": [$sizeEnumOptions], "description": "The print size to set" } }, "required": ["size"], "additionalProperties": false }'
+    ),
+    AppAction(
+      name: "print",
+      callback: (_, response) { widget.onPrintPressed(getIt<PrintingManager>().printSizeFor(printSize, isThreePhotoCollage: widget.isThreePhotoCollage), numPrints); response(true, "Print button pressed, printing $numPrints copies of $printSize size"); },
+      title: 'Print',
+      description: 'Presses the print button in the print dialog.',
+      examples: printPhrases
+    ),
+  ];
+
+  void setSizeAPI(Map<String, dynamic> params, Function(bool, String) response) {
+    final sizeStr = params["size"];
+    if (sizeStr == null) {
+      response(false, "Missing 'size' parameter");
+      return;
+    }
+    if (sizeStr is! String) {
+      response(false, "Invalid 'size' parameter: must be a string");
+      return;
+    }
+    final size = _choices.where((e) => e.name == sizeStr).firstOrNull;
+    if (size == null) {
+      response(false, "Invalid 'size' parameter: must be one of $sizeEnumOptions");
+      return;
+    }
+    setState(() => printSize = size);
+    response(true, "Print size set to $sizeStr");
+  }
+
+  void setCopiesAPI(Map<String, dynamic> params, Function(bool, String) response) {
+    final copiesParam = params["copies"];
+    if (copiesParam == null) {
+      response(false, "Missing 'copies' parameter");
+      return;
+    }
+    if (copiesParam is! int) {
+      response(false, "Invalid 'copies' parameter: must be an integer");
+      return;
+    }
+    final copies = copiesParam.clamp(1, widget.maxPrints);
+    setState(() => numPrints = copies);
+    response(true, "Number of copies set to $copies");
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    pushActions();
+  }
+
+  @override
+  void dispose() {
+    popActions();
+    super.dispose();
+  }
+
+  @override
+  String get scopeName => "Print Dialog";
 
   @override
   Widget build(BuildContext context) {
