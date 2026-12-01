@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:draggable_scrollbar/draggable_scrollbar.dart';
+import 'package:fluent_ui/fluent_ui.dart' show ProgressRing;
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -114,6 +115,11 @@ class GalleryScreenView extends ScreenViewBase<GalleryScreenViewModel, GallerySc
               ),
             ),
           ),
+        ),
+        Observer(
+          builder: (context) => viewModel.isLoading
+            ? const IgnorePointer(child: Center(child: SizedBox.square(dimension: 80, child: ProgressRing(strokeWidth: 8))))
+            : const SizedBox.shrink(),
         ),
         Padding(
           padding: const EdgeInsets.only(right: 80),
