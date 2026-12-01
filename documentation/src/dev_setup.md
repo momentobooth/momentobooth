@@ -433,7 +433,13 @@ Worktree sessions in the Claude desktop app, however, read their settings from t
 }
 ```
 
-This is also the place to choose another drive, e.g. `"K:/cargo-build/momentobooth"`. Sessions made with `claude --worktree` may read the settings of the worktree itself instead (this has not been verified per platform). If they do not get your value, add `.claude/settings.local.json` to a `.worktreeinclude` file in the repository root, so that Claude Code copies it into each new worktree; this only works for gitignored files, which is why `.gitignore` lists it. The variable cannot go in your user-level `~/.claude/settings.json`, since the project's `.claude/settings.json` takes precedence over it. A session that was started before the setting existed does not have the variable; restart it, or set the variable in the command. On Windows, a directory junction at `%USERPROFILE%\.cargo\build` does not work to move the directory: Cargo then fails to create its subdirectories.
+This is also the place to choose another location, e.g. `"K:/cargo-build/momentobooth"`. Put the shared directory **outside every checkout**, in a directory of its own on a drive with enough space, and not inside a checkout (such as its `build/` directory):
+
+* All checkouts use it, so `flutter clean` or `git clean -fdx` in that one checkout would delete it for all of them, even while another worktree is building (Cargo's lock does not prevent deleting it). Removing or cloning that checkout again would take it along as well
+* Outside the project directories, the several GB of build files stay out of the backups and search indexes of your projects
+* A short path leaves more room below the path limit of Windows
+
+Sessions made with `claude --worktree` may read the settings of the worktree itself instead (this has not been verified per platform). If they do not get your value, add `.claude/settings.local.json` to a `.worktreeinclude` file in the repository root, so that Claude Code copies it into each new worktree; this only works for gitignored files, which is why `.gitignore` lists it. The variable cannot go in your user-level `~/.claude/settings.json`, since the project's `.claude/settings.json` takes precedence over it. A session that was started before the setting existed does not have the variable; restart it, or set the variable in the command. On Windows, a directory junction at `%USERPROFILE%\.cargo\build` does not work to move the directory: Cargo then fails to create its subdirectories.
 
 Our own crate gets its own artifacts in every checkout (see below), so a new checkout always compiles it once. What else a build compiles after another checkout used the directory differs per platform:
 
@@ -453,7 +459,7 @@ Cargo locks the directory while building, so two builds at the same time (in two
 
 Without the variable, a build keeps all intermediate files in the checkout. If you work with several checkouts, or let Claude Code build in your own checkout (which otherwise compiles everything a second time), it is recommended to use the shared directory for your own builds too:
 
-* **Windows and macOS**: set the user environment variable `MOMENTOBOOTH_CARGO_BUILD_DIR`, e.g. to `{cargo-cache-home}/build/momentobooth` (or the same path as in your `.claude/settings.local.json`), and run `just get-native-deps` in each checkout. The script then adds `build-dir` to the checkout's `.cargo/config.toml`, so it applies to the Flutter build and to `cargo` commands in `rust/`, and to no other project
+* **Windows and macOS**: set the user environment variable `MOMENTOBOOTH_CARGO_BUILD_DIR`, to the same location as in your `.claude/settings.local.json` (outside every checkout, see above), or else to `{cargo-cache-home}/build/momentobooth`, and run `just get-native-deps` in each checkout. The script then adds `build-dir` to the checkout's `.cargo/config.toml`, so it applies to the Flutter build and to `cargo` commands in `rust/`, and to no other project
 * **Linux**: `just get-native-deps` writes no `.cargo/config.toml` there, so create one in the root of each checkout yourself:
 
   ```toml
