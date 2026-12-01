@@ -7,6 +7,8 @@ edition = "2024"
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
+# Makes the build artifacts of this crate unique per checkout, see rust_builder/checkout_id/src/lib.rs.
+checkout_id = { path = "../rust_builder/checkout_id" }
 flutter_rust_bridge = { version = "=2.13.0", features = ["chrono"] }
 ffsend-api = "0.7.3"
 serde = { version = "1.0.229", features = ["derive"] }
