@@ -97,3 +97,6 @@ target/
 
 # Local application data directory for development, see dev_setup.md
 /.dev-data/
+
+# Personal Claude Code settings (e.g. another CARGO_BUILD_BUILD_DIR, see dev_setup.md)
+/.claude/settings.local.json

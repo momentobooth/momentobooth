@@ -527,6 +527,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "checkout_id"
+version = "0.0.0"
+
+[[package]]
 name = "chrono"
 version = "0.4.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3862,6 +3866,7 @@ name = "rust_lib_momento_booth"
 version = "0.2.0"
 dependencies = [
  "ahash",
+ "checkout_id",
  "chrono",
  "dashmap 6.2.1",
  "dlopen",

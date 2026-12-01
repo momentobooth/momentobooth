@@ -367,7 +367,7 @@ fvm flutter run -d windows -t test_driver/app.dart --dart-entrypoint-args="--dat
 
 The first build compiles all Rust code, which takes several minutes. The line `The Dart Tooling Daemon is available at: ws://…` only appears after the build, once the app runs.
 
-On Windows, building from a Claude Code worktree (or another deep directory) needs Cargo's `build-dir` setting, which Claude Code sessions get from `.claude/settings.json`. See [Building from a deep directory on Windows](#building-from-a-deep-directory-on-windows).
+Claude Code sessions compile the Rust dependencies in a build directory shared by all checkouts, set in `.claude/settings.json`, so a new worktree builds faster. On Windows, a worktree also needs it to keep file paths below 260 characters. See [Sharing one Cargo build directory between checkouts](#sharing-one-cargo-build-directory-between-checkouts).
 
 #### Driving the app
 
@@ -410,6 +410,72 @@ The window blocks closing the usual way. To stop the app, tap `File` and then `E
 * The driver cannot send key presses, so hotkeys (Ctrl+S etc.) do not work. Most of them are also available in the menu bar.
 * `enter_text` replaces the whole content of the focused text field, so tap the field first. The driver extension replaces text input by an emulation, which means typing on the real keyboard into a text field does not work in this build. The `set_text_entry_emulation` command switches that off, but `enter_text` then fails until it is switched back on.
 * It only works with debug builds started through `flutter run`. Linux and macOS (`-d linux`, `-d macos`) should work the same, but are untested.
+
+### Sharing one Cargo build directory between checkouts
+
+Most of a Rust build consists of the dependencies. A debug build produces about 4.5 GB of intermediate files (compiled dependencies, build script output, incremental data), and a checkout that has had both debug and release builds holds about 15 GB in `cargokit_build`. Every new checkout or worktree compiles all of it again from scratch. Cargo's `build-dir` setting moves these intermediate files to a separate directory, while the final libraries stay in the checkout (in `cargokit_build` on Windows and Linux, in Xcode's temporary build directory on macOS). When all checkouts share one such directory, the dependencies are compiled once and reused: a new worktree takes less disk space (about 1.3 GB for its own copy of our crate, instead of 4.5 GB), and its first build only compiles a few crates.
+
+On Windows, there is one more reason. `link.exe` and sccache cannot open files with a path longer than 260 characters (`MAX_PATH`), even with long paths enabled in the registry. Cargokit builds each Rust library in `build\windows\x64\plugins\<plugin>\cargokit_build\`, and the paths below that add up to about 145 characters. A checkout in a deep directory (such as a Claude Code worktree in `.claude\worktrees\<name>`) therefore fails with `LNK1104: cannot open file` or `sccache: error: failed to persist temporary file`, both for our own library and for `super_native_extensions` (a dependency with its own copy of cargokit). With the intermediate files in a short directory, the paths stay below the limit. A directory junction or `subst` drive for the checkout does not help, since the build resolves it to the real (long) path.
+
+`build-dir` requires Cargo 1.91 or newer in the `stable` toolchain, which cargokit uses (`rustup update stable`). Older versions ignore the setting without a warning.
+
+#### Claude Code sessions
+
+`.claude/settings.json` sets `CARGO_BUILD_BUILD_DIR` to `{cargo-cache-home}/build/momentobooth` for Claude Code sessions, on all platforms. `{cargo-cache-home}` is `CARGO_HOME`, by default `~/.cargo` (`%USERPROFILE%\.cargo` on Windows).
+
+Worktree sessions in the Claude desktop app, however, read their settings from the **main checkout**, not from the worktree. They only get the variable when the branch checked out in the main checkout contains `.claude/settings.json`. It is therefore recommended to also set the variable in `.claude/settings.local.json` of your main checkout, which is not tracked and does not depend on the branch:
+
+```json
+{
+  "env": {
+    "CARGO_BUILD_BUILD_DIR": "{cargo-cache-home}/build/momentobooth"
+  }
+}
+```
+
+This is also the place to choose another drive, e.g. `"K:/cargo-build/momentobooth"`. Sessions made with `claude --worktree` may read the settings of the worktree itself instead (this has not been verified per platform). If they do not get your value, add `.claude/settings.local.json` to a `.worktreeinclude` file in the repository root, so that Claude Code copies it into each new worktree; this only works for gitignored files, which is why `.gitignore` lists it. The variable cannot go in your user-level `~/.claude/settings.json`, since the project's `.claude/settings.json` takes precedence over it. A session that was started before the setting existed does not have the variable; restart it, or set the variable in the command. On Windows, a directory junction at `%USERPROFILE%\.cargo\build` does not work to move the directory: Cargo then fails to create its subdirectories.
+
+Our own crate gets its own artifacts in every checkout (see below), so a new checkout always compiles it once. What else a build compiles after another checkout used the directory differs per platform:
+
+| Platform | Compiled again when switching between checkouts | Status |
+| - | - | - |
+| Windows | `libgphoto2_sys`, `libusb-sys`, `gphoto2`, and therefore our crate (about 20 seconds) | tested |
+| macOS | `libgphoto2_sys`, `libusb-sys`, `gphoto2`, and therefore our crate | untested |
+| Linux | nothing | untested |
+
+On Windows, debug and release builds were tested with the default directory under `%USERPROFILE%`, whose path contains a space (from the user name). On Windows and macOS, `just get-native-deps` writes a `.cargo/config.toml` that points pkgconf to the checkout's own `.native_deps`, so the crates that find libgphoto2 and libusb through it are compiled again. On Linux, pkg-config finds the system packages, which are the same for every checkout. On macOS, cargokit runs as a build phase of Xcode, and whether Xcode passes the variable on to it has not been verified yet; `rust_builder/cargokit/build_pod.sh` prints its environment, so the Xcode build log shows whether `CARGO_BUILD_BUILD_DIR` arrives. Flatpak and CI builds do not get the variable and keep building in the checkout.
+
+Our own crate needs some care. Cargo identifies a crate in the workspace by its path *relative* to the workspace root (`rust/`), so without further measures all checkouts would write the same artifact in the shared directory. A checkout whose files are older than the last build in another checkout could then silently get the library of that other checkout. To prevent this, our crate depends on `checkout_id` (`rust_builder/checkout_id/`), an empty crate outside the workspace root. Cargo identifies that one by its *absolute* path, and since a crate's identity includes that of its dependencies, our crate gets its own artifacts in every checkout, while the dependencies from crates.io and git are still shared. `checkout_id` must therefore stay outside `rust/`, and `rust/src/lib.rs` must keep using it.
+
+Cargo locks the directory while building, so two builds at the same time (in two worktrees, or with rust-analyzer running `cargo check`) wait for each other. Cargo then prints `Blocking waiting for file lock on build directory`; for an agent, such a build can look like a hang and run into a command timeout.
+
+#### Builds outside Claude Code
+
+Without the variable, a build keeps all intermediate files in the checkout. If you work with several checkouts, or let Claude Code build in your own checkout (which otherwise compiles everything a second time), it is recommended to use the shared directory for your own builds too:
+
+* **Windows and macOS**: set the user environment variable `MOMENTOBOOTH_CARGO_BUILD_DIR`, e.g. to `{cargo-cache-home}/build/momentobooth` (or the same path as in your `.claude/settings.local.json`), and run `just get-native-deps` in each checkout. The script then adds `build-dir` to the checkout's `.cargo/config.toml`, so it applies to the Flutter build and to `cargo` commands in `rust/`, and to no other project
+* **Linux**: `just get-native-deps` writes no `.cargo/config.toml` there, so create one in the root of each checkout yourself:
+
+  ```toml
+  [build]
+  build-dir = "{cargo-cache-home}/build/momentobooth"
+  ```
+
+Do not set `CARGO_BUILD_BUILD_DIR` itself as a user environment variable, since that would put the build files of all your Rust projects in this directory. With the shared directory, `flutter clean` no longer removes the intermediate files; see below for cleaning up.
+
+#### Existing checkouts
+
+The `cargokit_build` directories of existing checkouts still contain the intermediate files of earlier builds. Once a checkout builds with the shared directory, these are no longer used: only the final libraries in `cargokit_build` are updated. Deleting `build\windows\x64\plugins\*\cargokit_build\` (or `build/` as a whole) is safe and frees that space; the next build creates it again. Checkouts that do not use the shared directory for your own builds keep using these files.
+
+#### Cleaning up
+
+The shared directory is never cleaned up by itself, and grows when:
+
+* branches use different versions of a dependency
+* a checkout builds for the first time, since it gets its own copy of our crate (about 1.3 GB for a debug build), which stays after the checkout is removed
+* the Rust toolchain is updated, since every new compiler version compiles all dependencies again (about 4.5 GB for a debug build)
+
+Removing a worktree does not shrink it. To clean up, delete the directory (`~/.cargo/build/momentobooth`, or the path you configured) while nothing builds: no Claude Code session, no `flutter run` and no rust-analyzer, since Cargo's lock does not prevent deleting it. The next build compiles all dependencies again. Note that `cargo clean` in any checkout also deletes the whole shared directory, so it affects all checkouts.
 
 ### Adding a new screen using the VS Code extension Template
 

@@ -28,7 +28,7 @@ const _rustLicenseNotFound = 'NOT FOUND';
 const _inputPaths = ['pubspec.lock', 'rust/Cargo.lock', '.fvmrc', 'licenses', _nativeDepsPath, 'tool/generate_licenses.dart'];
 
 /// Packages that are part of MomentoBooth itself and should not be listed.
-const _ownPackages = {'momento_booth', 'rust_lib_momento_booth'};
+const _ownPackages = {'momento_booth', 'rust_lib_momento_booth', 'checkout_id'};
 
 Future<void> main(List<String> args) async {
   if (!args.contains('--force') && _isUpToDate()) {

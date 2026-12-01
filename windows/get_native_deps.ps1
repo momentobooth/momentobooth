@@ -5,6 +5,7 @@ Downloads the prebuilt native dependencies (libgphoto2 and its dependencies) fro
 .DESCRIPTION
 Extracts the bundle to .native_deps/windows-x64 and writes .cargo/config.toml in the repository root, so that Cargo finds the libraries through the bundled pkgconf.
 At build time, windows/CMakeLists.txt copies the runtime libraries next to the executable.
+When the environment variable MOMENTOBOOTH_CARGO_BUILD_DIR is set, the config also sets Cargo's build-dir to it, so that the builds of this checkout share their intermediate files with other checkouts (see "Sharing one Cargo build directory between checkouts" in documentation/src/dev_setup.md).
 
 .PARAMETER ZipPath
 Use a locally built bundle instead of downloading the pinned release, e.g. to test a new build. The checksum is not verified in that case.
@@ -63,3 +64,11 @@ $generatedHeader
 PKG_CONFIG = { value = '$bundle/tools/pkgconf.exe', force = true }
 PKG_CONFIG_PATH = { value = '$bundle/lib/pkgconfig', force = true }
 "@
+if ($env:MOMENTOBOOTH_CARGO_BUILD_DIR) {
+  $buildDir = $env:MOMENTOBOOTH_CARGO_BUILD_DIR.Replace('\', '/')
+  Add-Content $cargoConfig @"
+[build]
+build-dir = '$buildDir'
+"@
+  Write-Output "Cargo build-dir set to $buildDir"
+}

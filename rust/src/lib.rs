@@ -1,5 +1,8 @@
 use std::sync::OnceLock;
 
+// Only a dependency to make this crate's build artifacts unique per checkout, see rust_builder/checkout_id/src/lib.rs.
+use checkout_id as _;
+
 use parking_lot::Once;
 use pathsep::{path_separator, join_path};
 use tokio::runtime::Runtime;

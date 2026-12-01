@@ -3,6 +3,9 @@
 #
 # Extracts the bundle to .native_deps/macos-arm64 and writes .cargo/config.toml in the repository root, so that Cargo finds the
 # libraries through pkg-config. At build time, macos/embed_native_deps.sh copies the runtime libraries into the app bundle.
+# When the environment variable MOMENTOBOOTH_CARGO_BUILD_DIR is set, the config also sets Cargo's build-dir to it, so that the builds
+# of this checkout share their intermediate files with other checkouts (see "Sharing one Cargo build directory between checkouts" in
+# documentation/src/dev_setup.md).
 #
 # Usage: macos/get_native_deps.sh [zip]
 # With a zip, that locally built bundle is used instead of the pinned release, e.g. to test a new build. Its checksum is not verified.
@@ -68,3 +71,10 @@ $generated_header
 [env]
 PKG_CONFIG_PATH = { value = '$destination/lib/pkgconfig', force = true }
 EOF
+if [[ -n "${MOMENTOBOOTH_CARGO_BUILD_DIR:-}" ]]; then
+  cat >> "$cargo_config" <<EOF
+[build]
+build-dir = '$MOMENTOBOOTH_CARGO_BUILD_DIR'
+EOF
+  echo "Cargo build-dir set to $MOMENTOBOOTH_CARGO_BUILD_DIR"
+fi
