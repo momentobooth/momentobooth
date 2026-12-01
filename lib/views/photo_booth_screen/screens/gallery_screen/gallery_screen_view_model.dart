@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/widgets.dart';
@@ -11,6 +12,7 @@ import 'package:momento_booth/managers/settings_manager.dart';
 import 'package:momento_booth/models/gallery_group.dart';
 import 'package:momento_booth/models/gallery_image.dart';
 import 'package:momento_booth/src/rust/api/images.dart';
+import 'package:momento_booth/src/rust/models/images.dart';
 import 'package:momento_booth/views/base/screen_view_model_base.dart';
 import 'package:momento_booth/views/photo_booth_screen/screens/gallery_screen/gallery_screen_view.dart';
 import 'package:path/path.dart' hide context;
@@ -68,26 +70,60 @@ abstract class GalleryScreenViewModelBase extends ScreenViewModelBase with Store
     return "> ${ranges.last} people";
   }
 
+  /// How many images [findImages] reads EXIF data from at the same time. Opening a file on a network share takes around
+  /// 100 ms regardless of how much is read, so reading the images one by one keeps the gallery empty for minutes on a
+  /// large project on a NAS.
+  static const int _maxParallelExifReads = 8;
+
+  /// Incremented by every [findImages] call, so that an earlier call that finishes later does not overwrite the result.
+  int _findImagesGeneration = 0;
+
+  @readonly
+  bool _isLoading = false;
+
   @action
   Future<void> findImages() async {
-    final outputDirFiles = await outputDir.list().toList();
-    Iterable<File> eligibleFiles = outputDirFiles.whereType<File>()
-      .where((file) => basename(file.path).startsWith(baseName));
+    final int generation = ++_findImagesGeneration;
+    _isLoading = true;
+    try {
+      final outputDirFiles = await outputDir.list().toList();
+      final List<File> eligibleFiles = outputDirFiles.whereType<File>()
+        .where((file) => basename(file.path).startsWith(baseName))
+        .where((file) => imageNames == null || imageNames!.contains(basename(file.path)))
+        .toList();
 
-    // Find EXIF data
-    List<GalleryImage> imagesWithExif = [];
-    for (File file in eligibleFiles) {
-      // Check if there is a filter
-      if (imageNames != null && !imageNames!.contains(basename(file.path))) continue;
-      imagesWithExif.add(GalleryImage(
-        file: file,
-        exifTags: await getMomentoBoothExifTagsFromFile(imageFilePath: file.path),
-      ));
+      final List<GalleryImage> imagesWithExif = await _readExifTags(eligibleFiles);
+      if (generation != _findImagesGeneration) return;
+
+      _imageGroups = _groupImages(imagesWithExif);
+    } finally {
+      if (generation == _findImagesGeneration) _isLoading = false;
+    }
+  }
+
+  /// Reads the EXIF data of [files], at most [_maxParallelExifReads] at a time, and returns the images in the order of
+  /// [files].
+  Future<List<GalleryImage>> _readExifTags(List<File> files) async {
+    final List<List<MomentoBoothExifTag>> exifTags = List.filled(files.length, const []);
+    int nextIndex = 0;
+
+    Future<void> readRemaining() async {
+      while (nextIndex < files.length) {
+        final int index = nextIndex++;
+        exifTags[index] = await getMomentoBoothExifTagsFromFile(imageFilePath: files[index].path);
+      }
     }
 
+    await Future.wait(List.generate(min(_maxParallelExifReads, files.length), (_) => readRemaining()));
+    return [
+      for (final (index, file) in files.indexed) GalleryImage(file: file, exifTags: exifTags[index]),
+    ];
+  }
+
+  List<GalleryGroup> _groupImages(List<GalleryImage> imagesWithExif) {
     if (sortBy == SortBy.time) {
       // Group images and sort within groups
-      List<GalleryGroup> imageGroups = imagesWithExif
+      return imagesWithExif
           .groupListsBy((image) {
               var date = image.createdDate;
               return DateTime(
@@ -105,11 +141,9 @@ abstract class GalleryScreenViewModelBase extends ScreenViewModelBase with Store
                 ..sort((a, b) => b.createdDate.compareTo(a.createdDate))))
           .toList()
         ..sort((a, b) => (b.createdDayAndHour!).compareTo(a.createdDayAndHour!));
-
-      _imageGroups = imageGroups;
     } else {
       // Group images and sort within groups
-      List<GalleryGroup> imageGroups = imagesWithExif
+      return imagesWithExif
           .groupListsBy((image) => getBucket(image.makerNoteData?.peopleCount))
           .entries
           .map((entry) => GalleryGroup(
@@ -118,8 +152,6 @@ abstract class GalleryScreenViewModelBase extends ScreenViewModelBase with Store
                 ..sort((a, b) => (a.makerNoteData?.peopleCount ?? 0).compareTo(b.makerNoteData?.peopleCount ?? 0))))
           .toList()
         ..sort((a, b) => (a.images.first.makerNoteData?.peopleCount ?? 0).compareTo(b.images.first.makerNoteData?.peopleCount ?? 0));
-
-      _imageGroups = imageGroups;
     }
   }
 
