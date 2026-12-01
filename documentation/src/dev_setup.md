@@ -459,7 +459,7 @@ Cargo locks the directory while building, so two builds at the same time (in two
 
 Without the variable, a build keeps all intermediate files in the checkout. If you work with several checkouts, or let Claude Code build in your own checkout (which otherwise compiles everything a second time), it is recommended to use the shared directory for your own builds too:
 
-* **Windows and macOS**: set the user environment variable `MOMENTOBOOTH_CARGO_BUILD_DIR`, to the same location as in your `.claude/settings.local.json` (outside every checkout, see above), or else to `{cargo-cache-home}/build/momentobooth`, and run `just get-native-deps` in each checkout. The script then adds `build-dir` to the checkout's `.cargo/config.toml`, so it applies to the Flutter build and to `cargo` commands in `rust/`, and to no other project
+* **Windows and macOS**: set the user environment variable `MOMENTOBOOTH_CARGO_BUILD_DIR` to the same location as in your `.claude/settings.local.json` (outside every checkout, see above), or else to `{cargo-cache-home}/build/momentobooth`, and run `just get-native-deps` in each checkout. The script then adds `build-dir` to the checkout's `.cargo/config.toml`, so it applies to the Flutter build and to `cargo` commands in `rust/`, and to no other project
 * **Linux**: `just get-native-deps` writes no `.cargo/config.toml` there, so create one in the root of each checkout yourself:
 
   ```toml
