@@ -76,7 +76,7 @@
 
 ### Planned
 
-The larger planned changes (and what a contribution has to take into account for them) are described on the [roadmap](roadmap.md).
+The larger planned changes (and what a contribution has to take into account for them) and achieved milestones are described on the [roadmap](roadmap.md).
 
 * Improve distribution options
   * [ ] Android
