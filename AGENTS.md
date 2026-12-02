@@ -133,7 +133,7 @@ See "Driving the running app from agents and tools" in `documentation/src/dev_se
 
 ## Engineering Principles
 
-Design decisions follow `documentation/src/engineering_principles.md`. Read it before designing a feature or changing an existing design. Each principle has a weight (rule, strong, default): a rule needs explicit agreement to deviate from, a strong preference needs a reason in the PR, and a default is only a starting point. To review whether a change goes in the right direction (rather than whether the code is correct), use the `review-direction` skill (`.agents/skills/review-direction/SKILL.md`).
+Design decisions follow `documentation/src/engineering_principles.md`. Read it, together with the planned changes in `documentation/src/roadmap.md`, before designing a feature or changing an existing design. Each principle has a weight (rule, strong, default): a rule needs explicit agreement to deviate from, a strong preference needs a reason in the PR, and a default is only a starting point. To review whether a change goes in the right direction (rather than whether the code is correct), use the `review-direction` skill (`.agents/skills/review-direction/SKILL.md`).
 
 ## Skills
 

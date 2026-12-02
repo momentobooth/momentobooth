@@ -8,7 +8,7 @@ Most principles on this page follow from a few facts about the project:
 
 - **Small team**: we have a test device for every platform, but not the time to test and tune every feature on each of them
 - **Reference hardware**: a typical event PC, such as an Intel Core i7-6700K without a dedicated GPU. The base of the app has to run well on hardware like that
-- **Platforms**: Windows, Linux and macOS. Mobile and a (limited) web demo are not planned, but a change should not rule them out
+- **Platforms**: Windows, Linux and macOS, with Android planned (see the [roadmap](roadmap.md)). A (limited) web demo is not planned, but a change should not rule it out
 - **Photo quality first**: the photos are the reason to use a photo booth, so a real camera (through gPhoto2) is the main capture path. The webcam is a fallback, but a first-class one for users without a camera
 - **License**: MomentoBooth is MPL-2.0
 - **Before 1.0**: settings and file formats can still change without a lot of ceremony
@@ -48,7 +48,7 @@ The decision rules and thresholds for a spike are agreed on **before** it starts
 - **Merge working increments** (strong). Work that is valuable but separate is recorded as a follow-up instead of growing the current pull request. A large feature may be split into phases
 - **Small fixes get their own pull request** (default). A small, unrelated fix found on a feature branch goes into its own pull request from `main`
 - **Merge long-running branches early** (strong). Repeated rebases of a long-running branch have silently dropped working code before
-- **Work towards planned features** (strong). A change in an area should at least not block a known planned feature there, and preferably move towards it
+- **Work towards planned features** (strong). A change in an area should at least not block a known planned feature there, and preferably move towards it. The larger plans are listed on the [roadmap](roadmap.md)
 - **Features serve the general photo booth user** (strong). A feature that is tailored to one specific use case does not belong in the app as is. It either needs a more general design, or it can live in `main` as an experimental feature (see below)
 - **Fix the cause, upstream when needed** (strong). When a dependency lacks something, we report it or contribute the fix rather than reimplementing that part. Once the fix is released, our own workaround is removed again. A temporary hack is acceptable when it is named as such and contained
 - **Do not solve other people's problems** (default). When a third-party package has a problem that is not ours to fix (such as a missing license text), we accept the limitation instead of maintaining patches for it
@@ -121,14 +121,14 @@ Whether generalising is worth it is a trade-off, not a rule. It weighs the effor
 
 The structure of the code base is described in the [developer setup](dev_setup.md) and the [widget overview](widget_overview.md). The patterns below are the ones that reviews come back to:
 
-- **View, view model, controller** (strong). Screens follow the MVVM base classes in `lib/views/base/`. The view model holds what a single screen needs to show, including derived data. Logic that more than one screen needs, or that continues when the screen is gone (such as generating a collage), belongs in a manager
+- **View, view model, controller** (strong). Screens follow the MVVM base classes in `lib/views/base/`. The controller is in charge: the view passes user actions to it, and it decides what happens and updates the view model. The view model only provides the data the view needs, including derived data, and has no access to the controller on purpose. Logic that more than one screen needs, or that continues when the screen is gone (such as generating a collage), belongs in a manager
 - **The framework's own way** (strong). We use the mechanisms of Flutter and our libraries rather than our own: navigation with `go_router`'s `go`, theming through `ThemeExtension`s, dialogs that return their result through `pop`, MobX `autorun` to react to settings changes (see `MqttManager`), and `addPostFrameCallback` for work that depends on the widget tree. We only build our own mechanism when the idiomatic one breaks behaviour
 - **UI components** (strong). The settings, onboarding and other operator screens use Fluent UI. The photo booth screens for guests use their own themed widgets through `PhotoBoothTheme`, and may use a Material widget where Fluent UI lacks one (such as `SegmentedButton`). Icons come from Lucide
 - **Subsystems** (strong). A manager that talks to the outside world (a printer, a camera, OS audio, an external service) is a `Subsystem`: its status is visible in the settings, and it can recover while the app runs. When an internal manager fails, that is a bug, and stopping the app is acceptable
 - **Defensive around the file system and OS** (default). We do not assume that a folder or device from earlier is still there
 - **Dialog or notification** (default). A dialog is for when the user has to decide something now, or the current action cannot continue. A notification or subsystem status is for something that keeps working but needs attention later
 - **Persistence** (strong). Loading and saving lives in `lib/repositories/`; models stay plain data
-- **Localisation** (default). Text that guests see is localised. Translations for new text are welcome, also when generated, but stay marked as unverified until a native speaker has checked them. The settings screens are English for now
+- **Localisation** (default). Text that guests see is localised. Translations for new text are welcome, also when generated, as long as the pull request says so. The settings screens are English for now
 - **Logging** (rule). Through the logger, never with `print()`
 - **Generate, don't commit** (rule). Generated code and derived data (bindings, Freezed and MobX code, the license overview) are produced by a `just` recipe and in CI. A fast path that skips unchanged input is preferred over making every build slower
 - **Reuse the CI pipeline** (default). New checks run as a step in the existing workflows, instead of a separate workflow that repeats the setup
@@ -137,5 +137,5 @@ The structure of the code base is described in the [developer setup](dev_setup.m
 
 These are places where the code does not (yet) follow the principles above. A change that reduces one of them is welcome; a change that extends one should say why.
 
-- View models have no access to the controller, which makes it awkward to decide where some logic belongs
+- Not every screen divides the work between controller and view model as described above: some view models contain logic that belongs in the controller
 - The share screen and the photo details screen duplicate code, and so do the single and multi-capture collage flows

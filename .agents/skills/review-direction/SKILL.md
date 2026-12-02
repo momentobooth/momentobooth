@@ -16,7 +16,7 @@ Do not report correctness bugs, style nits or naming, unless they point to a dir
 
 ## Step 0: load the principles
 
-Read `documentation/src/engineering_principles.md` completely. It is the yardstick for this review. Note the weight of each principle (rule, strong, default); the weight decides how you respond to a deviation (see step 6).
+Read `documentation/src/engineering_principles.md` completely. It is the yardstick for this review. Note the weight of each principle (rule, strong, default); the weight decides how you respond to a deviation (see step 6). Also read `documentation/src/roadmap.md`: a change that makes one of the planned changes harder (for example a new dependency without Android support) is an issue, even when the change itself is fine.
 
 ## Step 1: gather the intent, without the diff
 

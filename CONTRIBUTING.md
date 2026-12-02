@@ -13,7 +13,7 @@ When you propose a feature, start with the problem: the situation, what goes wro
 
 MomentoBooth is a photo booth app for many kinds of events and set-ups. A feature should ideally serve or be an extension of that general use, not only one specific set-up. When your use case is specific, we would rather discuss how it can fit in a more general way than merge it as is.
 
-How we make design decisions, and which principles a change is reviewed against, is described in the [engineering principles](documentation/src/engineering_principles.md). It is worth a read before working on anything larger than a bug fix.
+How we make design decisions, and which principles a change is reviewed against, is described in the [engineering principles](documentation/src/engineering_principles.md). It is worth a read before working on anything larger than a bug fix. The larger changes we plan, and what a change has to take into account for them (such as support for Android), are on the [roadmap](documentation/src/roadmap.md).
 
 ## Getting started
 

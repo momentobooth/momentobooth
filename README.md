@@ -87,8 +87,11 @@
 
 ### Planned
 
+The larger planned changes (and what a contribution has to take into account for them) are described on the [roadmap](roadmap.md).
+
 * Improve distribution options
-  * [ ] Windows arm64 distribution
+  * [ ] Android
+  * [ ] Windows arm64 distribution — once there is need
 * Maturing
   * [ ] Provide choices in exception sharing
 * Translate
