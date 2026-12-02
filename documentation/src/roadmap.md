@@ -61,7 +61,7 @@ What a change takes into account now:
 
 ## Milestones
 
-The full list of changes per version is in the [changelog](https://github.com/momentobooth/momentobooth/blob/main/CHANGELOG.md).
+The full list of changes per version is in the [changelog](changelog.md).
 
 - **Print routing** — v0.18.0 @ 2026-11-25\
   A node editor decides which printer prints which print size, on which media and with which margins, and can stack copies on a sheet for a regular printer

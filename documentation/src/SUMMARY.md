@@ -42,3 +42,4 @@
 
 # Misc
 - [Command Line Arguments](./cli.md)
+- [Changelog](./changelog.md)

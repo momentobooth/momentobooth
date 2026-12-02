@@ -4,6 +4,10 @@ language = "en"
 src = "src"
 title = "MomentoBooth Documentation"
 
+[build]
+# The changelog page includes the root CHANGELOG.md, which serve does not watch by default.
+extra-watch-dirs = ["../CHANGELOG.md"]
+
 [preprocessor.mermaid]
 command = "mdbook-mermaid"
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changes
+- Documentation updated with roadmap
+
 ### Bugfixes
 - The gallery stayed empty for up to minutes on a project on a network share, as it read the photos one by one before showing any. It now reads 8 photos at a time and shows a loading indicator meanwhile
 
