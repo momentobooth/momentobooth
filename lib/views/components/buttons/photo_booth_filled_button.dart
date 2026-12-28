@@ -1,16 +1,12 @@
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:momento_booth/extensions/build_context_extension.dart';
-import 'package:momento_booth/views/components/buttons/photo_booth_button.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:widgetbook_annotation/widgetbook_annotation.dart';
 
-class PhotoBoothFilledButton extends StatefulWidget implements PhotoBoothButton {
+class PhotoBoothFilledButton extends StatefulWidget {
 
-  @override
   final String title;
-  @override
   final IconData? icon;
-  @override
   final VoidCallback? onPressed;
 
   /// When set, the button presses itself after this duration, so a dialog closes when guests walk away. Its background

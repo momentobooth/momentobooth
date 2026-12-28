@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:momento_booth/extensions/build_context_extension.dart';
-import 'package:momento_booth/models/app_action.dart';
-import 'package:momento_booth/views/components/buttons/photo_booth_button.dart';
 
 class PhotoBoothDialog extends StatelessWidget {
 
@@ -12,18 +10,6 @@ class PhotoBoothDialog extends StatelessWidget {
   final Widget body;
   final EdgeInsets bodyPadding;
   final List<Widget> actions;
-  final List<AppAction>? appActionsOverride;
-
-  List<AppAction> get appActions {
-    if (appActionsOverride != null) return appActionsOverride!;
-    var buttons = actions.whereType<PhotoBoothButton>();
-    return buttons.map((button) => AppAction(
-      name: button.title.toLowerCase().replaceAll(" ", "_"),
-      callback: (_, response) { button.onPressed?.call(); response(true, "Pressed ${button.title} button"); },
-      title: button.title,
-      description: 'Presses the "${button.title}" button in the ${title ?? "photo booth"} dialog.',
-    )).toList();
-  }
 
   const PhotoBoothDialog({
     super.key,
@@ -34,7 +20,6 @@ class PhotoBoothDialog extends StatelessWidget {
     this.indicator,
     this.bodyPadding = const EdgeInsets.symmetric(horizontal: 4.0, vertical: 16.0),
     this.actions = const [],
-    this.appActionsOverride,
   });
 
   @override

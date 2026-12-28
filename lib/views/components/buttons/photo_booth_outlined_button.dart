@@ -1,14 +1,10 @@
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:momento_booth/extensions/build_context_extension.dart';
-import 'package:momento_booth/views/components/buttons/photo_booth_button.dart';
 
-class PhotoBoothOutlinedButton extends StatelessWidget implements PhotoBoothButton {
+class PhotoBoothOutlinedButton extends StatelessWidget {
 
-  @override
   final String title;
-  @override
   final IconData? icon;
-  @override
   final VoidCallback? onPressed;
 
   const PhotoBoothOutlinedButton({
