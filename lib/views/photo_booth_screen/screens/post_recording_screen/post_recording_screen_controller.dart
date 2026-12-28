@@ -19,6 +19,9 @@ class PostRecordingScreenController extends ScreenControllerBase<PostRecordingSc
   bool printSent = false;
   bool continueAfterPrint = false;
 
+  @override
+  String get scopeName => "Post Recording Screen";
+
   // Initialization/Deinitialization
 
   PostRecordingScreenController({

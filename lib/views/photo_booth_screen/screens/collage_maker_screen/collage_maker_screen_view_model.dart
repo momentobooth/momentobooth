@@ -33,7 +33,15 @@ abstract class CollageMakerScreenViewModelBase extends ScreenViewModelBase with 
  Future<void> generateCollage({required GlobalKey<PhotoCollageState> collageKey}) async {
     if (isGeneratingImage) return;
     isGeneratingImage = true;
+    try {
+      await _generateCollage(collageKey);
+    } finally {
+      isGeneratingImage = false;
+    }
+    getIt<StatsManager>().addCreatedMultiCapturePhoto();
+  }
 
+  Future<void> _generateCollage(GlobalKey<PhotoCollageState> collageKey) async {
     final stopwatch = Stopwatch()..start();
     final pixelRatio = getIt<SettingsManager>().settings.output.resolutionMultiplier;
     final format = getIt<SettingsManager>().settings.output.exportFormat;
@@ -49,9 +57,6 @@ abstract class CollageMakerScreenViewModelBase extends ScreenViewModelBase with 
     getIt<PhotosManager>().outputImage = exportImage;
     logDebug("Written collage image to output image memory");
     await getIt<PhotosManager>().writeOutput();
-
-    isGeneratingImage = false;
-    getIt<StatsManager>().addCreatedMultiCapturePhoto();
   }
 
 }

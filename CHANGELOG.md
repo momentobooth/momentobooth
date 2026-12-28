@@ -2,11 +2,20 @@
 
 ## Unreleased
 
+### New features
+- Control API: external applications can control the booth through MQTT, for example for voice control. The app publishes the actions of the current screen or dialog and executes the ones it receives. It ignores them for a short time after someone touched the screen. Disabled by default, see the Control section of the general settings
+- Control API: external applications can show a notification on screen. Notifications are hidden while pictures are taken
+- Home Assistant: with the control API enabled, the actions and notifications are available as entities
+
 ### Changes
 - Documentation updated with roadmap
 
 ### Bugfixes
 - The gallery stayed empty for up to minutes on a project on a network share, as it read the photos one by one before showing any. It now reads 8 photos at a time and shows a loading indicator meanwhile
+- The progress ring of the QR code dialog stayed empty during the upload, as it reached at most 1%
+- After the connection to the MQTT server was lost, the app kept showing it as connected and did not publish its state again. Opening another screen in the meantime caused an error
+- Tapping Continue again while a collage was being made opened the share screen too early
+- Text with accents or emoji was not sent correctly through MQTT
 
 ## 0.18.0
 

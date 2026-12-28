@@ -3,7 +3,6 @@ import 'package:momento_booth/extensions/build_context_extension.dart';
 import 'package:momento_booth/main.dart';
 import 'package:momento_booth/managers/project_manager.dart';
 import 'package:momento_booth/managers/settings_manager.dart';
-import 'package:momento_booth/models/settings.dart';
 import 'package:momento_booth/views/base/screen_view_model_base.dart';
 
 part 'navigation_screen_view_model.g.dart';
@@ -21,7 +20,8 @@ abstract class NavigationScreenViewModelBase extends ScreenViewModelBase with St
   bool get enableCollageCapture => getIt<ProjectManager>().settings.enableCollageCapture;
   bool get enableRecording => getIt<SettingsManager>().settings.debug.enableVideoMode;
   bool get showGallery => getIt<ProjectManager>().settings.showGallery;
-  List<Language> get projectAvailableLanguages => getIt<ProjectManager>().settings.availableLanguages;
+  /// There is nothing to choose with a single language. An empty list stands for all languages.
+  bool get showLanguageButton => getIt<ProjectManager>().settings.availableLanguages.length != 1;
 
   @computed
   List<String> get changeLanguageTexts {

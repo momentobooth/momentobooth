@@ -26,6 +26,9 @@ import 'package:momento_booth/views/settings_overlay/settings_overlay_view_model
 
 class SettingsOverlayController extends ScreenControllerBase<SettingsOverlayViewModel> {
 
+  @override
+  String get scopeName => "Settings";
+
   final comboboxKey = GlobalKey<ComboBoxState>(debugLabel: 'Combobox Key');
 
   TextEditingController? _clickSfxFileController;
@@ -271,6 +274,24 @@ class SettingsOverlayController extends ScreenControllerBase<SettingsOverlayView
   }
 
   Future<void> onCheckForUpdatePressed() => getIt<UpdateManager>().checkForUpdate();
+
+  void onAllowControlChanged(bool? enable) {
+    if (enable != null) {
+      viewModel.updateSettings((settings) => settings.copyWith.control(enable: enable));
+    }
+  }
+
+  void onControlDisableDurationAfterTouchChanged(int? duration) {
+    if (duration != null) {
+      viewModel.updateSettings((settings) => settings.copyWith.control(controlDisableDurationMsAfterTouch: duration));
+    }
+  }
+
+  void onControlHistoryDurationSecondsChanged(int? duration) {
+    if (duration != null) {
+      viewModel.updateSettings((settings) => settings.copyWith.control(controlHistoryDurationSeconds: duration));
+    }
+  }
 
   void onLiveViewAndCaptureRotateChanged(Rotate? liveViewAndCaptureRotate) {
     if (liveViewAndCaptureRotate != null) {

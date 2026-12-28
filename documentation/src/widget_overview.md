@@ -89,6 +89,7 @@ Widgets that render document content.
 
 Generic modal dialogs used across the app.
 
+- `dialog_actions_mixin.dart` — `DialogActionScopeProvider` — hands the control API scope of an open dialog to its state; used by `showUserDialog`. Also exports the mixins that give a dialog actions.
 - `enter_pin_dialog.dart` — `EnterPinDialog` — numeric keypad dialog for entering a PIN code.
 - `find_face_dialog.dart` — `FindFaceDialog` — live view + countdown to capture a face photo for face-recognition lookup.
 - `gphoto2_camera_warning_dialog.dart` — `GPhoto2CameraWarningDialog` — SD-card corruption warning shown the first time a camera model is selected for gPhoto2; `confirmIfNeeded()` also remembers confirmed models.
@@ -128,6 +129,7 @@ Small status/progress indicator widgets.
 - `capture_counter.dart` — `CaptureCounter` — animated countdown-number display before/during capture.
 - `connection_state_indicator.dart` — `MqttConnectionStateIndicator` — small colored dot for MQTT connection state.
 - `onboarding_version_info.dart` — `OnboardingVersionInfo` — app/Flutter/Rust version info footer.
+- `pill_container.dart` — `PillContainer` — pill-shaped, frosted glass text overlay that animates in and out; shows the notifications of the control API.
 - `subsystem_status_display.dart` — `SubsystemStatusDisplay` — expandable tile with a subsystem's status/message/recovery actions.
 - `subsystem_status_icon.dart` — `SubsystemStatusIcon` — maps a `SubsystemStatus` to a colored icon.
 - `subsystem_status_list.dart` — `SubsystemStatusList` — observable list of `SubsystemStatusDisplay` tiles.

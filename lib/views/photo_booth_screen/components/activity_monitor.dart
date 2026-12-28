@@ -46,7 +46,11 @@ class _ActivityMonitorState extends State<ActivityMonitor> with Logger {
   void initState() {
     super.initState();
     _routerDelegate = GoRouter.of(context).routerDelegate..addListener(_resetTimer);
-    _resetTimerReactionDisposer = autorun((_) => _resetTimer());
+    _resetTimerReactionDisposer = autorun((_) {
+      // An action from an external application counts as activity, also when it does not navigate.
+      getIt<ActionManager>().lastRemoteActionAt;
+      _resetTimer();
+    });
   }
 
   @override
@@ -121,6 +125,7 @@ class _ActivityMonitorState extends State<ActivityMonitor> with Logger {
       getIt<StatsManager>().addTap();
       getIt<SfxManager>().playClickSound();
     }
+    getIt<ActionManager>().registerPhysicalAction();
     _resetTimer();
   }
 

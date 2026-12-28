@@ -5,6 +5,9 @@ import 'package:momento_booth/views/photo_booth_screen/screens/recording_countdo
 
 class RecordingCountdownScreenController extends ScreenControllerBase<RecordingCountdownScreenViewModel> {
 
+  @override
+  String get scopeName => "Recording Screen";
+
   // Initialization/Deinitialization
 
   RecordingCountdownScreenController({

@@ -178,7 +178,7 @@ class NavigationScreenView extends ScreenViewBase<NavigationScreenViewModel, Nav
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              if (viewModel.projectAvailableLanguages.length != 1)
+              if (viewModel.showLanguageButton)
               _changeLanguageButton
             ],
           )

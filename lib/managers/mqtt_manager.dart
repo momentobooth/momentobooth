@@ -7,13 +7,12 @@ import 'package:intl/intl.dart';
 import 'package:mobx/mobx.dart';
 import 'package:momento_booth/exceptions/mqtt_exception.dart';
 import 'package:momento_booth/main.dart';
+import 'package:momento_booth/managers/action_manager.dart';
+import 'package:momento_booth/managers/notifications_manager.dart';
 import 'package:momento_booth/managers/settings_manager.dart';
 import 'package:momento_booth/managers/stats_manager.dart';
-import 'package:momento_booth/models/capture_state.dart';
-import 'package:momento_booth/models/connection_state.dart';
+import 'package:momento_booth/models/_all.dart';
 import 'package:momento_booth/models/home_assistant/home_assistant_discovery_payload.dart';
-import 'package:momento_booth/models/settings.dart';
-import 'package:momento_booth/models/stats.dart';
 import 'package:momento_booth/models/subsystem.dart';
 import 'package:momento_booth/repositories/secrets/secrets_repository.dart';
 import 'package:momento_booth/utils/environment_info.dart';
@@ -37,10 +36,15 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
   MqttIntegrationSettings? _currentSettings;
   MqttServerClient? _client;
 
+  static const _listeningTopic = "actions/listening";
+
   Map<String, dynamic> _lastPublishedStats = {};
   String _lastPublishedRoute = "";
   CaptureState _lastPublishedCaptureState = CaptureState.idle;
   Settings get _settings => getIt<SettingsManager>().settings;
+  bool get allowControl => _settings.control.enable;
+
+  String get rootTopic => getIt<SettingsManager>().settings.mqttIntegration.rootTopic;
 
   @readonly
   ConnectionState _connectionState = ConnectionState.disconnected;
@@ -64,6 +68,34 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
       Stats stats = getIt<StatsManager>().stats;
       if (_client != null) _publishStats(stats);
     });
+
+    // Publish actions
+    autorun((_) {
+      List<AppAction> actions = getIt<ActionManager>().current;
+      List<String> scopes = getIt<ActionManager>().currentScopes;
+      if (_client != null) _publishActions(actions, scopes);
+    });
+    autorun((_) {
+      // Copied to read the entries. Otherwise MobX does not track them while the client is not connected yet.
+      Map<DateTime, AppActionCall> actionCalls = Map.of(getIt<ActionManager>().actionHistory);
+      if (_client != null) _publishActionCallHistory(actionCalls);
+    });
+    autorun((_) {
+      bool isListening = getIt<ActionManager>().listeningForActions;
+      if (_client != null) _publishListeningState(isListening);
+    });
+    autorun((_) {
+      AppActionResponse? lastResponse = getIt<ActionManager>().lastResponse;
+      if (_client != null) _publishLastResponse(lastResponse);
+    });
+
+    // Follow the control setting while connected
+    reaction((_) => allowControl, (_) {
+      // While reconnecting, this happens as soon as the connection is back.
+      if (_client == null || _connectionState != ConnectionState.connected) return;
+      _updateControlSubscriptions();
+      _publishControlState();
+    });
   }
 
   void notifyPasswordChanged() {
@@ -85,7 +117,32 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
       MqttServerClient client = MqttServerClient.withPort(newSettings.host, newSettings.clientId, newSettings.port)
         ..useWebSocket = newSettings.useWebSocket
         ..secure = newSettings.secure
-        ..autoReconnect = true;
+        ..autoReconnect = true
+        // The broker publishes this when the app closes, crashes or loses its connection. Otherwise the retained state
+        // would keep telling that the booth listens.
+        ..connectionMessage = (MqttConnectMessage()
+          ..withClientIdentifier(newSettings.clientId)
+          ..startClean()
+          ..will()
+          ..withWillQos(MqttQos.atMostOnce)
+          ..withWillRetain()
+          ..withWillTopic("${newSettings.rootTopic}/$_listeningTopic")
+          ..withWillPayload((MqttPayloadBuilder()..addUTF8String("false")).payload!))
+        ..disconnectMessage = MqttDisconnectMessage().withReasonCode(MqttDisconnectReasonCode.disconnectWithWillMessage)
+        // The client only takes these over when it connects, so they have to be set before.
+        ..onAutoReconnect = (() {
+          _connectionState = ConnectionState.connecting;
+          reportSubsystemBusy(message: 'Connecting to MQTT server');
+          logWarning("Reconnecting to MQTT server");
+        })
+        ..onAutoReconnected = (() {
+          _connectionState = ConnectionState.connected;
+          reportSubsystemOk();
+          logInfo("Reconnected to MQTT server");
+          _forcePublishAll();
+          // The client restores its subscriptions right after this callback, so follow the control setting after that.
+          Timer.run(_updateControlSubscriptions);
+        });
 
       if (!newSettings.verifyCertificate) {
         client.onBadCertificate = (certificate) => true;
@@ -106,17 +163,6 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
             String errorDescription = "Disconnected from MQTT server";
             reportSubsystemError(message: errorDescription);
             logError("Disconnected from MQTT server");
-          })
-          ..onAutoReconnect = (() {
-            _connectionState = ConnectionState.connecting;
-            reportSubsystemBusy(message: 'Connecting to MQTT server');
-            logWarning("Reconnecting to MQTT server");
-          })
-          ..onAutoReconnected = (() {
-            _connectionState = ConnectionState.connected;
-            reportSubsystemOk();
-            logInfo("Reconnected to MQTT server");
-            _forcePublishAll();
           });
 
         _connectionState = ConnectionState.connected;
@@ -140,19 +186,20 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
   // /////////////// //
 
   void _publish(String topic, String message, {bool retain = false}) {
-    if (_client == null) return;
+    // The client throws when it is not connected. Everything is published again after reconnecting.
+    if (_client == null || _connectionState != ConnectionState.connected) return;
 
-    String rootTopic = getIt<SettingsManager>().settings.mqttIntegration.rootTopic;
     _client!.publishMessage(
       '$rootTopic/$topic',
       MqttQos.atMostOnce,
-      (MqttPayloadBuilder()..addString(message)).payload!,
+      (MqttPayloadBuilder()..addUTF8String(message)).payload!,
       retain: retain,
     );
   }
 
   void _forcePublishAll() {
     _publishStats(getIt<StatsManager>().stats, true);
+    _publishControlState();
     publishScreen();
     publishCaptureState();
     publishSettings();
@@ -194,12 +241,70 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
     _publish("app_build", packageInfo.buildNumber);
   }
 
-  void _clearTopic(String topic) {
-    if (_client == null) return;
+  void _publishControlState() {
+    final actionManager = getIt<ActionManager>();
+    _publishListeningState(actionManager.listeningForActions);
+    if (allowControl) {
+      _publishActions(actionManager.current, actionManager.currentScopes);
+      _publishActionCallHistory(actionManager.actionHistory);
+      publishHomeAssistantNotifyDiscoveryTopic(
+        integrationName: _notifyIntegrationName,
+        commandTopic: "$rootTopic/notify",
+      );
+    } else {
+      // These are retained, so clear them to not suggest that the actions still work.
+      _clearTopic("actions/list");
+      _clearTopic("actions/scopes");
+      _clearTopic("actions/call_history");
+      if (canDoHomeAssistantDiscovery) {
+        _clearFullTopic(_discoveryTopic("select", _actionsIntegrationName));
+        _clearFullTopic(_discoveryTopic("notify", _notifyIntegrationName));
+      }
+    }
+  }
 
-    String rootTopic = getIt<SettingsManager>().settings.mqttIntegration.rootTopic;
+  void _publishActions(List<AppAction> actions, List<String> scopes) {
+    if (!allowControl) return;
+    _publish(
+      "actions/list",
+      jsonEncode(actions.map((a) => a.toJson()).toList()),
+      retain: true,
+    );
+    publishHomeAssistantSelectDiscoveryTopic(integrationName: _actionsIntegrationName, options: actions.map((a) => a.name).toList(), stateTopic: "None", commandTopic: "$rootTopic/actions/execute");
+    _publish(
+      "actions/scopes",
+      jsonEncode(scopes),
+      retain: true,
+    );
+  }
+
+  void _publishActionCallHistory(Map<DateTime, AppActionCall> actionCalls) {
+    if (!allowControl) return;
+    var actionCallsMap = actionCalls.map((k, v) => MapEntry(k.toIso8601String(), v.toJson()));
+    var actionCallsJson = jsonEncode(actionCallsMap);
+    _publish(
+      "actions/call_history",
+      actionCallsJson,
+      retain: true,
+    );
+  }
+
+  void _publishListeningState(bool isListening) {
+    _publish(_listeningTopic, isListening ? "true" : "false", retain: true);
+  }
+
+  void _publishLastResponse(AppActionResponse? response) {
+    if (response == null) return;
+    _publish("actions/execute/result", jsonEncode(response.toJson()), retain: false);
+  }
+
+  void _clearTopic(String topic) => _clearFullTopic('$rootTopic/$topic');
+
+  void _clearFullTopic(String topic) {
+    if (_client == null || _connectionState != ConnectionState.connected) return;
+
     _client!.publishMessage(
-      '$rootTopic/$topic',
+      topic,
       MqttQos.atMostOnce,
       MqttPayloadBuilder().payload!,
       retain: true,
@@ -211,7 +316,6 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
   // ///////////// //
 
   void _createSubscriptions() {
-    String rootTopic = getIt<SettingsManager>().settings.mqttIntegration.rootTopic;
     _client!.updates!.listen((messageList) {
       MqttPublishMessage? message;
       try {
@@ -223,6 +327,14 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
             if (payload.length == 0) return;
             _clearTopic("update_settings");
             _onSettingsMessage(const Utf8Decoder().convert(payload.message!));
+          case MqttPublishMessage(:final variableHeader, :final payload) when variableHeader!.topicName == "$rootTopic/actions/execute":
+            if (payload.length == 0) return;
+            _clearTopic("actions/execute");
+            _onActionMessage(const Utf8Decoder().convert(payload.message!));
+          case MqttPublishMessage(:final variableHeader, :final payload) when variableHeader!.topicName == "$rootTopic/notify":
+            if (payload.length == 0) return;
+            _clearTopic("notify");
+            _onNotifyMessage(const Utf8Decoder().convert(payload.message!));
           default:
             logWarning("Received unknown published MQTT message: $message");
         }
@@ -232,6 +344,18 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
     });
 
     _subscribeToTopic('update_settings');
+    if (allowControl) _updateControlSubscriptions();
+  }
+
+  void _updateControlSubscriptions() {
+    if (_client == null || _connectionState != ConnectionState.connected) return;
+    for (final topic in const ['actions/execute', 'notify']) {
+      if (allowControl) {
+        _subscribeToTopic(topic);
+      } else {
+        _client!.unsubscribeStringTopic("$rootTopic/$topic");
+      }
+    }
   }
 
   void _subscribeToTopic(String relativeTopic) {
@@ -247,15 +371,63 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
     logInfo("Received settings update from MQTT");
     Settings settings = Settings.fromJson(jsonDecode(message));
     getIt<SettingsManager>().updateAndSave(settings.copyWith(
-      // Don't copy these settings from MQTT
+      // Don't copy these settings from MQTT. In particular, others should not be able to turn on the control API.
       mqttIntegration: getIt<SettingsManager>().settings.mqttIntegration,
+      control: getIt<SettingsManager>().settings.control,
     ));
     logInfo("Loaded settings data from MQTT");
+  }
+
+  /// Decodes [message] when it is a JSON object. Returns null for anything else, such as plain text.
+  Map<String, dynamic>? _tryDecodeObject(String message) {
+    try {
+      final dynamic decoded = jsonDecode(message);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  void _onActionMessage(String message) {
+    logInfo("Received action command by MQTT: $message");
+    final json = _tryDecodeObject(message);
+    if (json == null) {
+      // Home Assistant's select entity sends only the name of the action.
+      unawaited(getIt<ActionManager>().callAction(message));
+      return;
+    }
+
+    final AppActionCall call;
+    try {
+      call = AppActionCall.fromJson(json);
+    } catch (e) {
+      unawaited(getIt<ActionManager>().refuseAction("Invalid action call: $e"));
+      return;
+    }
+    unawaited(getIt<ActionManager>().callAction(call.tool, parameters: call.arguments));
+  }
+
+  void _onNotifyMessage(String message) {
+    logInfo("Received notify message from MQTT: $message");
+    final json = _tryDecodeObject(message);
+    final notification = json != null ? NotificationRequest.fromJson(json) : NotificationRequest(message: message);
+    logInfo("Received notification request: $notification");
+    getIt<NotificationsManager>().addNotificationRequest(notification);
   }
 
   // ////////////////////////// //
   // Home Assistant integration //
   // ////////////////////////// //
+
+  bool get canDoHomeAssistantDiscovery => _client != null && getIt<SettingsManager>().settings.mqttIntegration.enableHomeAssistantDiscovery;
+  String get discoveryTopicPrefix => getIt<SettingsManager>().settings.mqttIntegration.homeAssistantDiscoveryTopicPrefix;
+  String get componentId => getIt<SettingsManager>().settings.mqttIntegration.homeAssistantComponentId;
+
+  static const _actionsIntegrationName = "actions";
+  static const _notifyIntegrationName = "Show notification";
+
+  String _discoveryTopic(String component, String integrationName) =>
+      '$discoveryTopicPrefix/$component/$componentId/${Casing.snakeCase(integrationName)}/config';
 
   HomeAssistantDevice get homeAssistantDevice => HomeAssistantDevice(
       identifiers: [getIt<SettingsManager>().settings.mqttIntegration.homeAssistantComponentId],
@@ -266,9 +438,7 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
     );
 
   void publishHomeAssistantDiscoveryTopics() {
-    if (_client == null || !getIt<SettingsManager>().settings.mqttIntegration.enableHomeAssistantDiscovery) return;
-
-    String rootTopic = getIt<SettingsManager>().settings.mqttIntegration.rootTopic;
+    if (!canDoHomeAssistantDiscovery) return;
 
     // Stats
     for (MapEntry<String, dynamic> statsEntry in _lastPublishedStats.entries) {
@@ -307,13 +477,12 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
   }
 
   void publishHomeAssistantSensorDiscoveryTopic({required String integrationName, required String stateTopic}) {
-    final String discoveryTopicPrefix = getIt<SettingsManager>().settings.mqttIntegration.homeAssistantDiscoveryTopicPrefix;
-    final String componentId = getIt<SettingsManager>().settings.mqttIntegration.homeAssistantComponentId;
+    if (!canDoHomeAssistantDiscovery) return;
 
     _client!.publishMessage(
       '$discoveryTopicPrefix/sensor/$componentId/${Casing.snakeCase(integrationName)}/config',
       MqttQos.atLeastOnce,
-      (MqttPayloadBuilder()..addString(jsonEncode(HomeAssistantDiscoveryPayload.sensor(
+      (MqttPayloadBuilder()..addUTF8String(jsonEncode(HomeAssistantDiscoveryPayload.sensor(
               name: integrationName,
               stateTopic: stateTopic,
               uniqueId: '${Casing.snakeCase(integrationName)}_$componentId',
@@ -324,8 +493,7 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
   }
 
   void publishHomeAssistantDeviceTriggerDiscoveryTopic({required String integrationName, required String payload, required String stateTopic}) {
-    final String discoveryTopicPrefix = getIt<SettingsManager>().settings.mqttIntegration.homeAssistantDiscoveryTopicPrefix;
-    final String componentId = getIt<SettingsManager>().settings.mqttIntegration.homeAssistantComponentId;
+    if (!canDoHomeAssistantDiscovery) return;
 
     final String triggerType = Casing.snakeCase(integrationName);
     final String triggerSubType = Casing.snakeCase(payload);
@@ -334,12 +502,50 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
       '$discoveryTopicPrefix/device_automation/$componentId/${triggerType}_$triggerSubType/config',
       MqttQos.atLeastOnce,
       (MqttPayloadBuilder()
-            ..addString(jsonEncode(HomeAssistantDiscoveryPayload.deviceTrigger(
+            ..addUTF8String(jsonEncode(HomeAssistantDiscoveryPayload.deviceTrigger(
               payload: payload,
               topic: stateTopic,
               type: triggerType,
               subtype: triggerSubType,
               device: homeAssistantDevice,
+            ).toJson())))
+          .payload!,
+      retain: true,
+    );
+  }
+
+  void publishHomeAssistantSelectDiscoveryTopic({required String integrationName, required List<String> options, required String stateTopic, required String commandTopic}) {
+    if (!canDoHomeAssistantDiscovery) return;
+
+    _client!.publishMessage(
+      _discoveryTopic("select", integrationName),
+      MqttQos.atLeastOnce,
+      (MqttPayloadBuilder()
+            ..addUTF8String(jsonEncode(HomeAssistantDiscoveryPayload.select(
+              name: integrationName,
+              options: options,
+              stateTopic: stateTopic,
+              commandTopic: commandTopic,
+              device: homeAssistantDevice,
+              uniqueId: '${Casing.snakeCase(integrationName)}_$componentId',
+            ).toJson())))
+          .payload!,
+      retain: true,
+    );
+  }
+
+  void publishHomeAssistantNotifyDiscoveryTopic({required String integrationName, required String commandTopic}) {
+    if (!canDoHomeAssistantDiscovery) return;
+
+    _client!.publishMessage(
+      _discoveryTopic("notify", integrationName),
+      MqttQos.atLeastOnce,
+      (MqttPayloadBuilder()
+            ..addUTF8String(jsonEncode(HomeAssistantDiscoveryPayload.notify(
+              name: integrationName,
+              commandTopic: commandTopic,
+              device: homeAssistantDevice,
+              uniqueId: '${Casing.snakeCase(integrationName)}_$componentId',
             ).toJson())))
           .payload!,
       retain: true,
