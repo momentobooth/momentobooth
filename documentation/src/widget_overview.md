@@ -89,6 +89,7 @@ Widgets that render document content.
 
 Generic modal dialogs used across the app.
 
+- `dialog_actions_mixin.dart` — `DialogActionScopeProvider` — hands the control API scope of an open dialog to its state; used by `showUserDialog`. Also exports the mixins that give a dialog actions.
 - `enter_pin_dialog.dart` — `EnterPinDialog` — numeric keypad dialog for entering a PIN code.
 - `find_face_dialog.dart` — `FindFaceDialog` — live view + countdown to capture a face photo for face-recognition lookup.
 - `gphoto2_camera_warning_dialog.dart` — `GPhoto2CameraWarningDialog` — SD-card corruption warning shown the first time a camera model is selected for gPhoto2; `confirmIfNeeded()` also remembers confirmed models.

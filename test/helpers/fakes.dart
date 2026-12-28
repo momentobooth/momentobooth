@@ -18,6 +18,9 @@ class FakeSettingsManager implements SettingsManager {
   set settings(Settings settings) => runInAction(() => _settings.value = settings);
 
   @override
+  Future<void> updateAndSave(Settings settings) async => this.settings = settings;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
 }

@@ -60,6 +60,8 @@ class PhotoDetailsScreenController extends ScreenControllerBase<PhotoDetailsScre
   void onClickPrev() {
     registerActionCall(const AppActionCall(tool: "back"));
     router.pop();
+    // The screen stays around during its closing animation, but its actions no longer apply.
+    popActions();
   }
 
   void onClickGetQR() {
@@ -74,7 +76,6 @@ class PhotoDetailsScreenController extends ScreenControllerBase<PhotoDetailsScre
         file: viewModel.file!,
         onDismiss: () => navigator.pop(),
       ),
-      publishActions: false,
     );
   }
 
@@ -100,7 +101,6 @@ class PhotoDetailsScreenController extends ScreenControllerBase<PhotoDetailsScre
         },
         onCancel: () => navigator.pop(),
       ),
-      publishActions: false,
     );
   }
 
@@ -125,9 +125,9 @@ class PhotoDetailsScreenController extends ScreenControllerBase<PhotoDetailsScre
 
     successfulPrints += success ? copies : 0;
     if (!success) {
-      unawaited(showUserDialog(dialog: PrintingErrorDialog(partiallyPrinted: partiallyPrinted), barrierDismissible: true));
+      unawaited(showUserDialog(dialog: PrintingErrorDialog(partiallyPrinted: partiallyPrinted, onDismiss: () => navigator.pop()), barrierDismissible: true));
     } else if (waitingCopies > 0) {
-      unawaited(showUserDialog(dialog: const PrintCollectedDialog(), barrierDismissible: true));
+      unawaited(showUserDialog(dialog: PrintCollectedDialog(onDismiss: () => navigator.pop()), barrierDismissible: true));
     }
     resetPrint();
   }

@@ -26,8 +26,12 @@ final class PhotoBoothDialogPage<T> extends CustomTransitionPage<T> {
     );
   }
 
+  /// Called as soon as the dialog closes, before its closing animation.
+  final VoidCallback? onClosed;
+
   PhotoBoothDialogPage({
     required super.child,
+    this.onClosed,
     super.key,
     super.barrierDismissible = false,
   }) : super(
@@ -60,6 +64,7 @@ final class PhotoBoothDialogPage<T> extends CustomTransitionPage<T> {
         transitionBuilder: transitionsBuilder,
         transitionDuration: transitionDuration,
         reverseTransitionDuration: reverseTransitionDuration,
+        onClosed: onClosed,
       );
 
 }
@@ -68,6 +73,8 @@ class PhotoBoothDialogRoute<T> extends RawDialogRoute<T> {
 
   @override
   final Duration reverseTransitionDuration;
+
+  final VoidCallback? onClosed;
 
   PhotoBoothDialogRoute({
     required super.settings,
@@ -78,6 +85,13 @@ class PhotoBoothDialogRoute<T> extends RawDialogRoute<T> {
     required super.transitionBuilder,
     required super.transitionDuration,
     required this.reverseTransitionDuration,
+    this.onClosed,
   });
+
+  @override
+  void didComplete(T? result) {
+    onClosed?.call();
+    super.didComplete(result);
+  }
 
 }

@@ -34,12 +34,21 @@ class ShareScreenController extends ScreenControllerBase<ShareScreenViewModel> w
 
   @override
   List<AppAction> get actions => [
+    if (viewModel.canRetake)
     AppAction(
       name: "retake",
-      callback: (_, response) { onClickPrev(); response(true, "Retaking photo"); },
+      callback: (_, response) { onClickPrev(); response(true, "Opening the retake dialog"); },
       title: "Retake Photo",
       description: "Open the retake dialog, where a user can choose to delete or keep the current photo.",
       examples: const ["retake", "take again", "try again", "do it again"].map((phrase) => AppActionExample(phrase: phrase)).toList(),
+    ),
+    if (!viewModel.canRetake)
+    AppAction(
+      name: "change_collage",
+      callback: (_, response) { onClickPrev(); response(true, "Returning to the picture selection of the collage"); },
+      title: "Change Collage",
+      description: "Return to the picture selection to change the pictures of the collage. This does not take new pictures.",
+      examples: const ["change", "change collage", "change pictures", "choose other pictures", "go back"].map((phrase) => AppActionExample(phrase: phrase)).toList(),
     ),
     if (viewModel.showGetQrButton)
     AppAction(
@@ -99,15 +108,24 @@ class ShareScreenController extends ScreenControllerBase<ShareScreenViewModel> w
     if (viewModel.canRetake) {
       showUserDialog(dialog: RetakeDialog(onDelete: () => onRetake(true), onKeep: () => onRetake(false), onCancel: () => navigator.pop() ), barrierDismissible: false);
     } else {
-      registerActionCall(const AppActionCall(tool: "back"));
+      registerActionCall(const AppActionCall(tool: "change_collage"));
       getIt<StatsManager>().addCollageChange();
       router.go(CollageMakerScreen.defaultRoute);
     }
   }
 
+  bool _isPreparingQr = false;
+
   Future<void> onClickGetQR() async {
+    // The dialog only opens when the file is there, so another tap or action can come in before that.
+    if (_isPreparingQr) return;
+    _isPreparingQr = true;
     registerActionCall(const AppActionCall(tool: "share_with_qr_code_dialog"));
-    await viewModel.ensureFile();
+    try {
+      await viewModel.ensureFile();
+    } finally {
+      _isPreparingQr = false;
+    }
     if (!contextAccessor.buildContext.mounted) return;
     unawaited(showUserDialog(
       barrierDismissible: false,
@@ -115,7 +133,6 @@ class ShareScreenController extends ScreenControllerBase<ShareScreenViewModel> w
         file: viewModel.file!,
         onDismiss: () => navigator.pop(),
       ),
-      publishActions: false,
     ));
   }
 
@@ -141,7 +158,6 @@ class ShareScreenController extends ScreenControllerBase<ShareScreenViewModel> w
         },
         onCancel: () => navigator.pop(),
       ),
-      publishActions: false,
     );
   }
 
@@ -167,9 +183,9 @@ class ShareScreenController extends ScreenControllerBase<ShareScreenViewModel> w
 
     successfulPrints += success ? copies : 0;
     if (!success) {
-      unawaited(showUserDialog(dialog: PrintingErrorDialog(partiallyPrinted: partiallyPrinted), barrierDismissible: true));
+      unawaited(showUserDialog(dialog: PrintingErrorDialog(partiallyPrinted: partiallyPrinted, onDismiss: () => navigator.pop()), barrierDismissible: true));
     } else if (waitingCopies > 0) {
-      unawaited(showUserDialog(dialog: const PrintCollectedDialog(), barrierDismissible: true));
+      unawaited(showUserDialog(dialog: PrintCollectedDialog(onDismiss: () => navigator.pop()), barrierDismissible: true));
     }
     resetPrint();
 

@@ -99,17 +99,20 @@ class _LiveViewBackgroundState extends State<LiveViewBackground> {
   }
 
   Widget get _notificationOverlay {
-    return Padding(
-      padding: const EdgeInsets.all(30),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Observer(
-          builder: (context) => PillContainer(
+    // Guests can still tap the buttons behind a notification.
+    return IgnorePointer(
+      child: Padding(
+        padding: const EdgeInsets.all(30),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Observer(
+            builder: (context) => PillContainer(
               text: getIt<NotificationsManager>().notification,
               visible: !_isCapturing && getIt<NotificationsManager>().notification.isNotEmpty,
             ),
           ),
         ),
+      ),
     );
   }
 

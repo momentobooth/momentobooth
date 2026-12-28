@@ -27,7 +27,7 @@ class CollageMakerScreenController extends ScreenControllerBase<CollageMakerScre
   int get _photoCount => getIt<PhotosManager>().photos.length;
 
   @override
-  List<AppAction> get actions => [
+  List<AppAction> get actions => viewModel.isGeneratingImage ? const [] : [
     AppAction(
       name: "select_pictures",
       callback: selectPicturesAPI,
@@ -57,6 +57,7 @@ class CollageMakerScreenController extends ScreenControllerBase<CollageMakerScre
         getIt<PhotosManager>().chosen
           ..clear()
           ..addAll(List.generate(_photoCount, (index) => index));
+        registerActionCall(const AppActionCall(tool: "select_all_pictures"));
         response(true, "All pictures selected");
       },
       title: "Select All Pictures",
@@ -109,6 +110,8 @@ class CollageMakerScreenController extends ScreenControllerBase<CollageMakerScre
   }
 
   Future<void> onContinueTap() async {
+    // Another tap would open the share screen before the collage is there.
+    if (viewModel.isGeneratingImage) return;
     if (getIt<PhotosManager>().chosen.isNotEmpty) {
       registerActionCall(const AppActionCall(tool: "continue"));
       await viewModel.generateCollage(collageKey: collageKey);

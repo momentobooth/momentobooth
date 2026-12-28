@@ -8,12 +8,12 @@ import 'package:momento_booth/models/app_action.dart';
 import 'package:momento_booth/models/app_action_example.dart';
 import 'package:momento_booth/models/settings.dart';
 import 'package:momento_booth/utils/speech_phrases.dart';
-import 'package:momento_booth/views/base/has_actions_mixin.dart';
 import 'package:momento_booth/views/components/buttons/photo_booth_filled_button.dart';
 import 'package:momento_booth/views/components/buttons/photo_booth_outlined_button.dart';
+import 'package:momento_booth/views/components/dialogs/dialog_actions_mixin.dart';
 import 'package:momento_booth/views/components/dialogs/modal_dialog.dart';
 
-class PrintDialog extends StatefulWidget {
+class PrintDialog extends StatefulWidget with DialogActionsMixin {
 
   final VoidCallback onCancel;
 
@@ -32,11 +32,14 @@ class PrintDialog extends StatefulWidget {
   });
 
   @override
+  String get scopeName => "Print Dialog";
+
+  @override
   State<PrintDialog> createState() => _PrintDialogState();
 
 }
 
-class _PrintDialogState extends State<PrintDialog> with HasActionsMixin {
+class _PrintDialogState extends State<PrintDialog> with DialogStateActionsMixin {
 
   /// The print sizes users choose from. Split prints follow from the photo, so they are not a choice.
   List<PrintSize> get _choices => getIt<PrintingManager>().choosableSizes(isThreePhotoCollage: widget.isThreePhotoCollage);
@@ -105,7 +108,7 @@ class _PrintDialogState extends State<PrintDialog> with HasActionsMixin {
   void _setPrintSize(PrintSize size) {
     setState(() => printSize = size);
     // The number of copies per print depends on the size, and with it the numbers that set_copies accepts.
-    pushActions();
+    updateActions();
   }
 
   void setSizeAPI(Map<String, dynamic> params, Function(bool, String) response) {
@@ -145,21 +148,6 @@ class _PrintDialogState extends State<PrintDialog> with HasActionsMixin {
       final copies => "Number of copies set to $copies",
     });
   }
-
-  @override
-  void initState() {
-    super.initState();
-    pushActions();
-  }
-
-  @override
-  void dispose() {
-    popActions();
-    super.dispose();
-  }
-
-  @override
-  String get scopeName => "Print Dialog";
 
   @override
   Widget build(BuildContext context) {

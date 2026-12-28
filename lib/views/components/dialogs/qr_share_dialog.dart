@@ -13,14 +13,14 @@ import 'package:momento_booth/src/rust/api/ffsend.dart';
 import 'package:momento_booth/src/rust/utils/ffsend_client.dart';
 import 'package:momento_booth/utils/logger.dart';
 import 'package:momento_booth/utils/speech_phrases.dart';
-import 'package:momento_booth/views/base/has_actions_mixin.dart';
 import 'package:momento_booth/views/components/buttons/photo_booth_filled_button.dart';
 import 'package:momento_booth/views/components/buttons/photo_booth_outlined_button.dart';
+import 'package:momento_booth/views/components/dialogs/dialog_actions_mixin.dart';
 import 'package:momento_booth/views/components/dialogs/modal_dialog.dart';
 import 'package:momento_booth/views/components/qr_code.dart';
 import 'package:path/path.dart' as path;
 
-class QrShareDialog extends StatefulWidget {
+class QrShareDialog extends StatefulWidget with DialogActionsMixin {
 
   final File file;
   final VoidCallback onDismiss;
@@ -32,34 +32,28 @@ class QrShareDialog extends StatefulWidget {
   });
 
   @override
+  String get scopeName => "QR Share Dialog";
+
+  @override
   State<QrShareDialog> createState() => _QrShareDialogState();
 }
 
-class _QrShareDialogState extends State<QrShareDialog> with Logger, HasActionsMixin {
+class _QrShareDialogState extends State<QrShareDialog> with Logger, DialogStateActionsMixin {
   ShareDialogState _state = ShareDialogState.uploading;
   double? uploadProgress;
   String? qrText;
 
   set state(ShareDialogState newState) {
     _state = newState;
-    pushActions();
+    updateActions();
   }
 
   ShareDialogState get state => _state;
 
   @override
-  String get scopeName => "QR Share Dialog";
-
-  @override
   void initState() {
     super.initState();
     uploadPhotoToSend();
-  }
-
-  @override
-  void dispose() {
-    popActions();
-    super.dispose();
   }
 
   @override

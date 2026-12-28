@@ -9,16 +9,20 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:momento_booth/app_localizations.dart';
 import 'package:momento_booth/main.dart';
 import 'package:momento_booth/managers/photos_manager.dart';
+import 'package:momento_booth/models/app_action.dart';
+import 'package:momento_booth/models/app_action_example.dart';
 import 'package:momento_booth/utils/logger.dart';
+import 'package:momento_booth/utils/speech_phrases.dart';
 import 'package:momento_booth/views/components/buttons/photo_booth_filled_button.dart';
 import 'package:momento_booth/views/components/buttons/photo_booth_outlined_button.dart';
+import 'package:momento_booth/views/components/dialogs/dialog_actions_mixin.dart';
 import 'package:momento_booth/views/components/dialogs/modal_dialog.dart';
 import 'package:momento_booth/views/components/imaging/live_view.dart';
 import 'package:momento_booth/views/components/indicators/capture_counter.dart';
 
 enum FaceDetectionState { success, noFace, unknown }
 
-class FindFaceDialog extends StatefulWidget {
+class FindFaceDialog extends StatefulWidget with DialogActionsMixin {
 
   final String title;
   final VoidCallback onSuccess;
@@ -32,6 +36,27 @@ class FindFaceDialog extends StatefulWidget {
     required this.onCancel,
     this.countDown = 3,
   });
+
+  @override
+  String get scopeName => "Find Face Dialog";
+
+  @override
+  List<AppAction> get actions => [
+    AppAction(
+      name: "cancel",
+      callback: (_, response) { onCancel(); response(true, "Cancel button pressed"); },
+      title: "Cancel",
+      description: "Close the dialog without searching for photos.",
+      examples: cancelPhrasesExamples,
+    ),
+    AppAction(
+      name: "show_photos",
+      callback: (_, response) { onSuccess(); response(true, "Showing the photos with the same face"); },
+      title: "Show Photos",
+      description: "Close the dialog and show the photos in the gallery with the same face.",
+      examples: const ["show photos", "show my photos", "find my photos", "search"].map((phrase) => AppActionExample(phrase: phrase)).toList(),
+    ),
+  ];
 
   @override
   State<FindFaceDialog> createState() => _FindFaceDialogState();
