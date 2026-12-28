@@ -12,7 +12,10 @@ import 'package:momento_booth/views/components/imaging/live_view.dart';
 import 'package:momento_booth/views/components/indicators/pill_container.dart';
 import 'package:momento_booth/views/photo_booth_screen/screens/gallery_screen/gallery_screen.dart';
 import 'package:momento_booth/views/photo_booth_screen/screens/manual_collage_screen/manual_collage_screen.dart';
+import 'package:momento_booth/views/photo_booth_screen/screens/multi_capture_screen/multi_capture_screen.dart';
 import 'package:momento_booth/views/photo_booth_screen/screens/photo_details_screen/photo_details_screen.dart';
+import 'package:momento_booth/views/photo_booth_screen/screens/recording_countdown_screen/recording_countdown_screen.dart';
+import 'package:momento_booth/views/photo_booth_screen/screens/single_capture_screen/single_capture_screen.dart';
 
 class LiveViewBackground extends StatefulWidget {
 
@@ -38,6 +41,17 @@ class _LiveViewBackgroundState extends State<LiveViewBackground> {
       !(loc == GalleryScreen.defaultRoute ||
         loc == ManualCollageScreen.defaultRoute ||
         loc.startsWith('${PhotoDetailsScreen.defaultRoute}/'));
+  }
+
+  /// Guests should not be distracted while their picture is taken. This covers the whole capture screen, so a
+  /// notification does not flash between the photos of a collage either.
+  bool get _isCapturing {
+    final path = Uri.parse(GoRouter.of(context).currentLocation).path;
+    return const [
+      SingleCaptureScreen.defaultRoute,
+      MultiCaptureScreen.defaultRoute,
+      RecordingCountdownScreen.defaultRoute,
+    ].contains(path);
   }
 
   BackgroundBlur get _backgroundBlur => getIt<SettingsManager>().settings.ui.backgroundBlur;
@@ -92,7 +106,7 @@ class _LiveViewBackgroundState extends State<LiveViewBackground> {
         child: Observer(
           builder: (context) => PillContainer(
               text: getIt<NotificationsManager>().notification,
-              visible: getIt<NotificationsManager>().notification.isNotEmpty,
+              visible: !_isCapturing && getIt<NotificationsManager>().notification.isNotEmpty,
             ),
           ),
         ),
