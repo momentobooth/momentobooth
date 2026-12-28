@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobx/mobx.dart';
 import 'package:momento_booth/main.dart';
 import 'package:momento_booth/managers/action_manager.dart';
 import 'package:momento_booth/managers/mqtt_manager.dart';
@@ -9,6 +11,7 @@ import 'package:momento_booth/managers/stats_manager.dart';
 import 'package:momento_booth/models/app_action.dart';
 import 'package:momento_booth/models/app_action_call.dart';
 import 'package:momento_booth/models/stats.dart';
+import 'package:momento_booth/models/subsystem_status.dart';
 import 'package:momento_booth/repositories/secrets/secrets_repository.dart';
 import 'package:momento_booth/utils/environment_info.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -82,9 +85,10 @@ void main() {
     await getIt.reset();
   });
 
-  Future<void> connect() async {
-    MqttManager().initialize();
+  Future<MqttManager> connect() async {
+    final manager = MqttManager()..initialize();
     await _waitUntil(() => broker.payloadsOf("booth/app_build").isNotEmpty, "the client published its state");
+    return manager;
   }
 
   List<bool> results() => [
@@ -97,6 +101,45 @@ void main() {
     actions.registerActionCall(const AppActionCall(tool: "back"));
 
     await _waitUntil(() => broker.payloadsOf("booth/actions/call_history").last.contains('"back"'), "the history is published");
+  });
+
+  test('publishes text as UTF-8', () async {
+    await connect();
+
+    actions.pushActions(() => [
+      AppAction(name: "set_language", title: "Français 🇫🇷", description: "", callback: (_, _) {}),
+    ], "Dialog", Object());
+
+    await _waitUntil(() => broker.payloadsOf("booth/actions/list").last.contains("Français 🇫🇷"), "the actions are published");
+  });
+
+  test('publishes everything again after the connection was lost', () async {
+    final manager = await connect();
+    await _waitUntil(() => broker.subscriptions.length == 3, "the client subscribed");
+    final states = <SubsystemStatus>[];
+    bool publishedWhileReconnecting = false;
+    final dispose = autorun((_) {
+      states.add(manager.subsystemStatus);
+      // The booth stays in use while the client reconnects, which it starts right after this.
+      if (states.last is SubsystemStatusBusy) {
+        scheduleMicrotask(() {
+          publishedWhileReconnecting = true;
+          expect(manager.publishScreen, returnsNormally);
+        });
+      }
+    });
+    broker.published.clear();
+
+    broker.dropConnection();
+    // Changes made in the meantime are followed as well.
+    settings.settings = settings.settings.copyWith.control(enable: false);
+
+    await _waitUntil(() => broker.payloadsOf("booth/app_build").isNotEmpty, "the client published its state again");
+    await _waitUntil(() => broker.subscriptions.length == 1, "the client stopped listening for actions");
+    dispose();
+    expect(states.whereType<SubsystemStatusBusy>(), isNotEmpty);
+    expect(states.last, isA<SubsystemStatusOk>());
+    expect(publishedWhileReconnecting, isTrue);
   });
 
   test('answers every action, valid or not', () async {

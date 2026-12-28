@@ -29,6 +29,8 @@ class FakeMqttBroker {
 
   void send(String topic, String payload) => _send(0x30, [..._string(topic), 0, ...utf8.encode(payload)]);
 
+  void dropConnection() => _client!.destroy();
+
   Future<void> stop() async {
     _client?.destroy();
     await _server.close();

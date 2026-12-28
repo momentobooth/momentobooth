@@ -13,6 +13,8 @@
 ### Bugfixes
 - The gallery stayed empty for up to minutes on a project on a network share, as it read the photos one by one before showing any. It now reads 8 photos at a time and shows a loading indicator meanwhile
 - The progress ring of the QR code dialog stayed empty during the upload, as it reached at most 1%
+- After the connection to the MQTT server was lost, the app kept showing it as connected and did not publish its state again. Opening another screen in the meantime caused an error
+- Text with accents or emoji was not sent correctly through MQTT
 
 ## 0.18.0
 

@@ -115,7 +115,21 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
       MqttServerClient client = MqttServerClient.withPort(newSettings.host, newSettings.clientId, newSettings.port)
         ..useWebSocket = newSettings.useWebSocket
         ..secure = newSettings.secure
-        ..autoReconnect = true;
+        ..autoReconnect = true
+        // The client only takes these over when it connects, so they have to be set before.
+        ..onAutoReconnect = (() {
+          _connectionState = ConnectionState.connecting;
+          reportSubsystemBusy(message: 'Connecting to MQTT server');
+          logWarning("Reconnecting to MQTT server");
+        })
+        ..onAutoReconnected = (() {
+          _connectionState = ConnectionState.connected;
+          reportSubsystemOk();
+          logInfo("Reconnected to MQTT server");
+          _forcePublishAll();
+          // The client restores its subscriptions right after this callback, so follow the control setting after that.
+          Timer.run(_updateControlSubscriptions);
+        });
 
       if (!newSettings.verifyCertificate) {
         client.onBadCertificate = (certificate) => true;
@@ -136,18 +150,6 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
             String errorDescription = "Disconnected from MQTT server";
             reportSubsystemError(message: errorDescription);
             logError("Disconnected from MQTT server");
-          })
-          ..onAutoReconnect = (() {
-            _connectionState = ConnectionState.connecting;
-            reportSubsystemBusy(message: 'Connecting to MQTT server');
-            logWarning("Reconnecting to MQTT server");
-          })
-          ..onAutoReconnected = (() {
-            _connectionState = ConnectionState.connected;
-            reportSubsystemOk();
-            logInfo("Reconnected to MQTT server");
-            _updateControlSubscriptions();
-            _forcePublishAll();
           });
 
         _connectionState = ConnectionState.connected;
@@ -171,12 +173,13 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
   // /////////////// //
 
   void _publish(String topic, String message, {bool retain = false}) {
-    if (_client == null) return;
+    // The client throws when it is not connected. Everything is published again after reconnecting.
+    if (_client == null || _connectionState != ConnectionState.connected) return;
 
     _client!.publishMessage(
       '$rootTopic/$topic',
       MqttQos.atMostOnce,
-      (MqttPayloadBuilder()..addString(message)).payload!,
+      (MqttPayloadBuilder()..addUTF8String(message)).payload!,
       retain: retain,
     );
   }
@@ -285,7 +288,7 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
   void _clearTopic(String topic) => _clearFullTopic('$rootTopic/$topic');
 
   void _clearFullTopic(String topic) {
-    if (_client == null) return;
+    if (_client == null || _connectionState != ConnectionState.connected) return;
 
     _client!.publishMessage(
       topic,
@@ -332,6 +335,7 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
   }
 
   void _updateControlSubscriptions() {
+    if (_client == null || _connectionState != ConnectionState.connected) return;
     for (final topic in const ['actions/execute', 'notify']) {
       if (allowControl) {
         _subscribeToTopic(topic);
@@ -464,7 +468,7 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
     _client!.publishMessage(
       '$discoveryTopicPrefix/sensor/$componentId/${Casing.snakeCase(integrationName)}/config',
       MqttQos.atLeastOnce,
-      (MqttPayloadBuilder()..addString(jsonEncode(HomeAssistantDiscoveryPayload.sensor(
+      (MqttPayloadBuilder()..addUTF8String(jsonEncode(HomeAssistantDiscoveryPayload.sensor(
               name: integrationName,
               stateTopic: stateTopic,
               uniqueId: '${Casing.snakeCase(integrationName)}_$componentId',
@@ -484,7 +488,7 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
       '$discoveryTopicPrefix/device_automation/$componentId/${triggerType}_$triggerSubType/config',
       MqttQos.atLeastOnce,
       (MqttPayloadBuilder()
-            ..addString(jsonEncode(HomeAssistantDiscoveryPayload.deviceTrigger(
+            ..addUTF8String(jsonEncode(HomeAssistantDiscoveryPayload.deviceTrigger(
               payload: payload,
               topic: stateTopic,
               type: triggerType,
@@ -503,7 +507,7 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
       _discoveryTopic("select", integrationName),
       MqttQos.atLeastOnce,
       (MqttPayloadBuilder()
-            ..addString(jsonEncode(HomeAssistantDiscoveryPayload.select(
+            ..addUTF8String(jsonEncode(HomeAssistantDiscoveryPayload.select(
               name: integrationName,
               options: options,
               stateTopic: stateTopic,
@@ -523,7 +527,7 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
       _discoveryTopic("notify", integrationName),
       MqttQos.atLeastOnce,
       (MqttPayloadBuilder()
-            ..addString(jsonEncode(HomeAssistantDiscoveryPayload.notify(
+            ..addUTF8String(jsonEncode(HomeAssistantDiscoveryPayload.notify(
               name: integrationName,
               commandTopic: commandTopic,
               device: homeAssistantDevice,
