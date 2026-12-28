@@ -10,17 +10,19 @@ The current implementation utilizes **MQTT** as the transport layer, allowing fo
 
 All communication occurs relative to a `$base_topic` configured in the app settings.
 
+The app only listens to `actions/execute` and `notify` while the control API is enabled. When it is disabled, the retained `actions/list`, `actions/scopes` and `actions/call_history` topics and the Home Assistant entities below are cleared.
+
 ### Topics and Endpoints
 
 | Topic | Data Type | Description |
 | --- | --- | --- |
 | `actions/list` | `JSON Array` | Current available actions for the visible page/dialog. |
-| `actions/execute` | `JSON Object` | Publish here to trigger an action. Requires `tool` and `arguments`. |
-| `actions/execute/result` | `JSON Object` | Response from the last executed action. |
+| `actions/execute` | `JSON Object` or `String` | Publish here to trigger an action, either as an object with `tool` and optionally `arguments`, or as only the name of the action. |
+| `actions/execute/result` | `JSON Object` | Response to the last message on `actions/execute`. Every message gets one, also when the action is refused, unknown or fails. |
 | `actions/scopes` | `JSON Array` | The current navigation stack (e.g., `["Gallery", "Print Dialog"]`). |
 | `actions/listening` | `Boolean` | `true` if the app is currently accepting external commands. |
-| `actions/call_history` | `JSON Map` | Recently executed actions within the retention window. |
-| `notify` | `String` | Publish text here to display a toast notification on screen. |
+| `actions/call_history` | `JSON Map` | Recently executed actions of the screens within the retention window, both by users and by external applications. Actions within a dialog, such as `set_copies`, are not included. |
+| `notify` | `String` or `JSON Object` | Publish text here to display a toast notification on screen, see [Notifications](#notifications). |
 
 ### Home Assistant Integration
 
@@ -33,6 +35,8 @@ Home Assistant entities will be published to use the control API if the [Home As
 
 ## Logic and Interaction
 
+Actions follow the buttons on screen: an action is not available when its button is hidden by the project settings, or while a photo is being printed. An executed action counts as activity, so it also postpones the return to the start screen.
+
 The idea is that an external application can trigger the actions that are available to the user at a specific moment. To provide some feedback to the user as to what is happening and why, toast notifications can be shown with a text provided by the external application.
 
 ### The "Listening" State
@@ -42,8 +46,20 @@ To prevent interference between physical users and remote controls, the `listeni
 * The current scope has no defined actions (e.g., Settings or Capture screens).
 * **Local Interaction**: A user touches or clicks the screen. Remote control is disabled for a configurable duration after the last touch.
 
-> [!NOTE]
-> Toast notifications via the `notify` topic are only displayed when `listening` is `true`. This prevents unwanted distractions when capturing photos or changing settings.
+### Notifications
+
+Toast notifications via the `notify` topic are displayed independently of the `listening` state, so a notification also comes through when a user has just touched the screen.
+
+Plain text is shown for a second. Publish an object to set the display time in milliseconds:
+
+```json
+{
+  "message": "Heard: take a photo",
+  "duration": 3000
+}
+```
+
+Notifications are hidden on the capture and video recording screens, to not distract users while their picture is taken. The display time of a notification continues meanwhile: it appears after the capture if there is time left, and is not shown at all otherwise. To make sure that a notification is seen, wait until the `capture_state` topic is `idle`.
 
 ## Data Models
 
@@ -120,17 +136,21 @@ The data models used by the Control API can be found in the [models folder](http
 ```json
 {
   "success": true,
-  "message": "Copies set to 3"
+  "message": "Number of copies set to 3"
 }
 
 ```
 
+### Number of copies
+
+`set_copies` counts the copies that users get, the same number as shown in the print dialog. Some print sizes produce several copies per print, for example when photos are printed two to a sheet. The number is then rounded up to whole prints, and limited to the `maximum` in the schema. Both change with the print size, so read `actions/list` again after `set_size`. The execution result tells which number was set, for example `Number of copies set to 4, rounded up because copies are printed 2 at a time`.
+
 ## Configuration
 
-The following settings are available in the MomentoBooth configuration:
+The following settings are available in the _Control_ section of the [general settings](./settings_general.md):
 
-1. **Enable Control API**: Toggle the MQTT control functionality.
-2. **Control Disable Duration**: Seconds to ignore remote commands after a screen touch.
+1. **Enable Control API**: Toggle the MQTT control functionality. This also requires the [MQTT integration](./settings_mqtt.md) to be set up.
+2. **Control Disable Duration**: How long (in milliseconds) to ignore remote commands after a screen touch.
 3. **History Retention**: How long (in seconds) to keep executed actions in the `call_history` topic.
 
 ## Experimental: Voice Control

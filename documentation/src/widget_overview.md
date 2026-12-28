@@ -128,6 +128,7 @@ Small status/progress indicator widgets.
 - `capture_counter.dart` — `CaptureCounter` — animated countdown-number display before/during capture.
 - `connection_state_indicator.dart` — `MqttConnectionStateIndicator` — small colored dot for MQTT connection state.
 - `onboarding_version_info.dart` — `OnboardingVersionInfo` — app/Flutter/Rust version info footer.
+- `pill_container.dart` — `PillContainer` — pill-shaped, frosted glass text overlay that animates in and out; shows the notifications of the control API.
 - `subsystem_status_display.dart` — `SubsystemStatusDisplay` — expandable tile with a subsystem's status/message/recovery actions.
 - `subsystem_status_icon.dart` — `SubsystemStatusIcon` — maps a `SubsystemStatus` to a colored icon.
 - `subsystem_status_list.dart` — `SubsystemStatusList` — observable list of `SubsystemStatusDisplay` tiles.
