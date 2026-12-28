@@ -9,7 +9,7 @@ mixin HasActionsMixin {
   String get scopeName => "Unknown";
 
   void pushActions() {
-    getIt<ActionManager>().pushActions(actions, scopeName, _actionStackToken);
+    getIt<ActionManager>().pushActions(() => actions, scopeName, _actionStackToken);
   }
 
   void popActions() {

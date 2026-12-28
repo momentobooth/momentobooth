@@ -43,6 +43,7 @@ class NavigationScreenController extends ScreenControllerBase<NavigationScreenVi
       description: "Shoot multiple photos and create a collage from them.",
       examples: const ["collage", "collage capture", "collage photo", "collage picture", "take a collage"].map((phrase) => AppActionExample(phrase: phrase)).toList(),
     ),
+    if (viewModel.showGallery)
     AppAction(
       name: "gallery",
       callback: (_, response) { onClickGallery(); response(true, "Opening gallery"); },
@@ -50,6 +51,7 @@ class NavigationScreenController extends ScreenControllerBase<NavigationScreenVi
       description: "View the previously captured photos.",
       examples: const ["gallery", "view gallery", "see photos", "browse images"].map((phrase) => AppActionExample(phrase: phrase)).toList(),
     ),
+    if (viewModel.showLanguageButton)
     AppAction(
       name: "open_language_dialog",
       callback: (_, response) { onClickLanguage(); response(true, "Opening language dialog"); },
@@ -69,11 +71,13 @@ class NavigationScreenController extends ScreenControllerBase<NavigationScreenVi
   // User interaction methods
 
   Future<void> onClickSinglePhoto() async {
+    registerActionCall(const AppActionCall(tool: "single_photo"));
     getIt<PhotosManager>().captureMode = CaptureMode.single;
     router.go(SingleCaptureScreen.defaultRoute);
   }
 
   Future<void> onClickCollage() async {
+    registerActionCall(const AppActionCall(tool: "collage"));
     getIt<PhotosManager>().captureMode = CaptureMode.collage;
     router.go(MultiCaptureScreen.defaultRoute);
   }

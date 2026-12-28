@@ -30,7 +30,7 @@ mixin BuildContextAbstractor {
   Future<T?> showUserDialog<T extends Object?>({required Widget dialog, required bool barrierDismissible, bool publishActions = true}) async {
     // We acquire the actions from the dialog and push them to the ActionManager
     final usedActionStackToken = Object();
-    final List<AppAction> dialogActions = switch (dialog) {
+    List<AppAction> getDialogActions() => switch (dialog) {
       DialogActionsMixin photoBoothDialog => photoBoothDialog.actions,
       _ => [],
     };
@@ -39,7 +39,7 @@ mixin BuildContextAbstractor {
       _ => "User Dialog",
     };
     if (publishActions) {
-      getIt<ActionManager>().pushActions(dialogActions, dialogScopeName, usedActionStackToken);
+      getIt<ActionManager>().pushActions(getDialogActions, dialogScopeName, usedActionStackToken);
     }
     try {
       // We then show the dialog and wait for it to be dismissed, saving the `pop` result

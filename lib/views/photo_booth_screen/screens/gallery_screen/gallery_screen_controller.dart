@@ -26,7 +26,7 @@ class GalleryScreenController extends ScreenControllerBase<GalleryScreenViewMode
   List<AppAction> get actions => [
     AppAction(
       name: "open_latest_picture",
-      callback: (_, response) { openLatestPhoto(); response(true, "Opened latest picture for viewing"); },
+      callback: (_, response) => openLatestPhoto() ? response(true, "Opened latest picture for viewing") : response(false, "There is no picture to open"),
       title: "Open Latest Picture",
       description: "View the most recently captured picture.",
       examples: const ["latest", "most recent", "last photo", "last picture", "open latest"].map((phrase) => AppActionExample(phrase: phrase)).toList(),
@@ -54,16 +54,15 @@ class GalleryScreenController extends ScreenControllerBase<GalleryScreenViewMode
     router.push("${PhotoDetailsScreen.defaultRoute}/$filename");
   }
 
-  void openLatestPhoto() {
-    final latestGroup = viewModel.imageGroups?.firstOrNull;
-    if (latestGroup != null) {
-      final latestPhoto = latestGroup.images.firstOrNull;
-      if (latestPhoto != null) {
-        openPhoto(latestPhoto.file);
-      } else {
-        logDebug("No photos found in the last group");
-      }
+  /// Returns whether there was a photo to open.
+  bool openLatestPhoto() {
+    final latestPhoto = viewModel.imageGroups?.firstOrNull?.images.firstOrNull;
+    if (latestPhoto == null) {
+      logDebug("No photo to open");
+      return false;
     }
+    openPhoto(latestPhoto.file);
+    return true;
   }
 
   void onPressedBack() {

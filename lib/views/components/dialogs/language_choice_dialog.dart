@@ -109,13 +109,12 @@ class LanguageChoiceDialog extends StatelessWidget with DialogActionsMixin {
   String get scopeName => "Language Choice Dialog";
 
   void setLanguageAPI(Map<String, dynamic> args, Function(bool, String) response) {
-    final String languageCode = args["language_code"] ?? "--";
-    final Language language = Language.definedValues.firstWhere((lang) => lang.code == languageCode, orElse: () => Language.noLanguage);
-    if (language != Language.noLanguage){
-      onChosen(language);
-      response(true, "Language set to ${language.nameNative} (${language.code})");
-    } else {
-      response(false, "Invalid language code: $languageCode");
+    final language = languages.where((lang) => lang.code == args["language_code"]).firstOrNull;
+    if (language == null) {
+      response(false, "Invalid 'language_code' parameter: must be one of ${languages.map((lang) => lang.code).join(", ")}");
+      return;
     }
+    onChosen(language);
+    response(true, "Language set to ${language.nameNative} (${language.code})");
   }
 }

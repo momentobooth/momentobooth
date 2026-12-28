@@ -19,8 +19,6 @@ import 'package:momento_booth/views/components/buttons/photo_booth_outlined_butt
 import 'package:momento_booth/views/components/dialogs/modal_dialog.dart';
 import 'package:momento_booth/views/components/qr_code.dart';
 import 'package:path/path.dart' as path;
-// import 'package:widgetbook/widgetbook.dart';
-// import 'package:widgetbook_annotation/widgetbook_annotation.dart';
 
 class QrShareDialog extends StatefulWidget {
 
@@ -56,6 +54,12 @@ class _QrShareDialogState extends State<QrShareDialog> with Logger, HasActionsMi
   void initState() {
     super.initState();
     uploadPhotoToSend();
+  }
+
+  @override
+  void dispose() {
+    popActions();
+    super.dispose();
   }
 
   @override
@@ -218,14 +222,19 @@ class _QrShareDialogState extends State<QrShareDialog> with Logger, HasActionsMi
         uploadProgress = null;
 
         getIt<StatsManager>().addUploadedPhoto();
+        if (!mounted) return;
         setState(() => state = ShareDialogState.uploaded);
       } else {
         logDebug("Uploading: ${event.transferredBytes}/${event.totalBytes} bytes");
-        setState(() => uploadProgress = event.transferredBytes / (event.totalBytes ?? 0));
+        if (!mounted) return;
+        final totalBytes = event.totalBytes;
+        // The progress ring counts to 100. Without a known size it only shows that the upload is busy.
+        setState(() => uploadProgress = totalBytes == null || totalBytes == 0 ? null : event.transferredBytes / totalBytes * 100);
       }
     }).onError((x) async {
       logError("Upload failed, file path: ${widget.file.path}", x);
       await Future.delayed(const Duration(seconds: 1));
+      if (!mounted) return;
       setState(() => uploadProgress = null);
       setState(() => state = ShareDialogState.error);
     });
@@ -284,15 +293,3 @@ enum ShareDialogState {
   uploaded,
   error,
 }
-
-// Todo: figure out how to re-enable this now that the widget is stateful.
-/*@UseCase(name: 'QR Share Dialog', type: QrShareDialog)
-Widget qrShareDialog(BuildContext context) {
-  return QrShareDialog(
-    state: context.knobs.object.dropdown(label: 'State', initialOption: ShareDialogState.uploading, options: ShareDialogState.values),
-    uploadProgress: context.knobs.double.slider(label: 'Upload Progress', initialValue: 25, max: 100, min: 0),
-    qrText: context.knobs.string(label: 'QR Text', initialValue: 'https://momento.booth/123456'),
-    onRedoUpload: () {},
-    onDismiss: () {},
-  );
-}*/

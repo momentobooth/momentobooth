@@ -1,5 +1,3 @@
-// import 'dart:async';
-
 import 'dart:async';
 
 import 'package:collection/collection.dart';
@@ -11,7 +9,6 @@ import 'package:momento_booth/models/app_action_call.dart';
 import 'package:momento_booth/models/app_action_response.dart';
 import 'package:momento_booth/models/subsystem.dart';
 import 'package:momento_booth/utils/logger.dart';
-// import 'package:action_manager/action_manager.dart';
 
 part 'action_manager.g.dart';
 
@@ -28,13 +25,20 @@ abstract class ActionManagerBase extends Subsystem with Store, Logger {
   ObservableMap<DateTime, AppActionCall> _actionHistory = ObservableMap();
   @readonly
   bool _blockWithPhysicalInteraction = false;
+
+  /// When an external application last executed an action, which counts as activity of the guest.
   @readonly
-  AppActionResponse? _lastResponse;
-  
+  DateTime? _lastRemoteActionAt;
+
+  // Never equal to the previous value, so two actions in a row with the same result are both reported.
+  final Observable<AppActionResponse?> _lastResponse = Observable(null, equals: (_, _) => false);
+  AppActionResponse? get lastResponse => _lastResponse.value;
+
   /// Whether the system should currently be listening for actions based on whether there are any actions available and whether there has been recent physical interaction.
   bool get listeningForActions => allowControl && !_blockWithPhysicalInteraction && current.isNotEmpty;
 
-  List<AppAction> get current => _stack.isEmpty ? const [] : _stack.last.actions;
+  /// The actions of the current scope, determined on every read, so they follow the settings and state they depend on.
+  List<AppAction> get current => _stack.isEmpty ? const [] : _stack.last.getActions();
   List<String> get currentScopes => _stack.isEmpty ? const [] : _stack.map((e) => e.scopeName).toList();
 
   bool get allowControl => getIt<SettingsManager>().settings.control.enable;
@@ -77,10 +81,16 @@ abstract class ActionManagerBase extends Subsystem with Store, Logger {
     logInfo("Registered action call for tool ${call.tool} with arguments ${call.arguments}. Action history now contains ${_actionHistory.length} entries.");
   }
 
-  void pushActions(List<AppAction> actions, String scopeName, Object token) {
-    _stack
-      ..removeWhere((entry) => entry.token == token)
-      ..add(_Entry(token, scopeName, actions));
+  /// Adds the scope of [token], or updates it when it was already added. [getActions] is read again when an observable it
+  /// uses changes. For actions that depend on other state, push them again after a change.
+  void pushActions(List<AppAction> Function() getActions, String scopeName, Object token) {
+    final entry = _Entry(token, scopeName, getActions);
+    final index = _stack.indexWhere((entry) => entry.token == token);
+    if (index == -1) {
+      _stack.add(entry);
+    } else {
+      _stack[index] = entry;
+    }
     publish();
   }
 
@@ -100,25 +110,31 @@ abstract class ActionManagerBase extends Subsystem with Store, Logger {
 
   void setResponseForAction(bool success, String message) {
     // Publishing handled automatically by the MQTT manager.
-    _lastResponse = AppActionResponse(success: success, message: message);
-    logInfo("Setting response for most recent action call to $_lastResponse");
+    final response = AppActionResponse(success: success, message: message);
+    runInAction(() => _lastResponse.value = response);
+    logInfo("Setting response for most recent action call to $response");
   }
 
-  void callAction(String actionName, {Map<String, dynamic> parameters = const {}}) {
-    if (!allowControl) {
-      logWarning("Received request to call action $actionName, but control is disabled in settings");
-      return;
-    }
-    if (!listeningForActions) {
-      logWarning("Received request to call action $actionName, but currently not listening for actions due to recent physical interaction");
-      return;
-    }
+  /// Reports an action call that is not executed, so the external application does not wait for a result.
+  void refuseAction(String reason) {
+    logWarning("Action call refused: $reason");
+    setResponseForAction(false, reason);
+  }
+
+  Future<void> callAction(String actionName, {Map<String, dynamic> parameters = const {}}) async {
+    if (!allowControl) return refuseAction("Cannot execute '$actionName': control is disabled in the settings");
+    if (_blockWithPhysicalInteraction) return refuseAction("Cannot execute '$actionName': someone is using the screen");
+
     AppAction? action = current.firstWhereOrNull((a) => a.name == actionName);
-    if (action != null) {
-      logInfo("Calling action $actionName ${parameters.isNotEmpty ? "with parameters $parameters" : "without parameters"}");
-      action.callback(parameters, setResponseForAction);
-    } else {
-      logWarning("Tried to call action $actionName, but it was not found in the current action stack");
+    if (action == null) return refuseAction("Action '$actionName' is not available right now");
+
+    logInfo("Calling action $actionName ${parameters.isNotEmpty ? "with parameters $parameters" : "without parameters"}");
+    _lastRemoteActionAt = DateTime.now();
+    try {
+      await action.callback(parameters, setResponseForAction);
+    } catch (e, s) {
+      logError("Action $actionName failed", e, s);
+      setResponseForAction(false, "Action '$actionName' failed");
     }
   }
 
@@ -127,7 +143,7 @@ abstract class ActionManagerBase extends Subsystem with Store, Logger {
 class _Entry {
   final Object token;
   final String scopeName;
-  final List<AppAction> actions;
+  final List<AppAction> Function() getActions;
 
-  _Entry(this.token, this.scopeName, this.actions);
+  _Entry(this.token, this.scopeName, this.getActions);
 }

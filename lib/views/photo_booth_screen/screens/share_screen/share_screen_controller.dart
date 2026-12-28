@@ -41,13 +41,15 @@ class ShareScreenController extends ScreenControllerBase<ShareScreenViewModel> w
       description: "Open the retake dialog, where a user can choose to delete or keep the current photo.",
       examples: const ["retake", "take again", "try again", "do it again"].map((phrase) => AppActionExample(phrase: phrase)).toList(),
     ),
+    if (viewModel.showGetQrButton)
     AppAction(
       name: "share_with_qr_code_dialog",
-      callback: (_, response) { onClickGetQR(); response(true, "Uploading the picture to get a QR code"); },
+      callback: (_, response) async { await onClickGetQR(); response(true, "Uploading the picture to get a QR code"); },
       title: "Share with QR Code",
       description: "Upload the photo, generate a QR code and display it in a dialog to share the photo.",
       examples: getQRPhrasesExamples,
     ),
+    if (viewModel.showPrintButton && viewModel.printEnabled)
     AppAction(
       name: "open_print_dialog",
       callback: (_, response) { onClickPrint(); response(true, "Opening the print dialog"); },
@@ -74,6 +76,7 @@ class ShareScreenController extends ScreenControllerBase<ShareScreenViewModel> w
   }
 
   void onClickNext() {
+    registerActionCall(const AppActionCall(tool: "continue"));
     router.go(StartScreen.defaultRoute);
   }
 
@@ -102,21 +105,18 @@ class ShareScreenController extends ScreenControllerBase<ShareScreenViewModel> w
     }
   }
 
-  void onClickGetQR() {
-    registerActionCall(const AppActionCall(tool: "get_qr"));
-    viewModel.ensureFile();
-    if (viewModel.file == null) {
-      logError("File is null when trying to get QR code");
-      return;
-    }
-    showUserDialog(
+  Future<void> onClickGetQR() async {
+    registerActionCall(const AppActionCall(tool: "share_with_qr_code_dialog"));
+    await viewModel.ensureFile();
+    if (!contextAccessor.buildContext.mounted) return;
+    unawaited(showUserDialog(
       barrierDismissible: false,
       dialog: QrShareDialog(
         file: viewModel.file!,
         onDismiss: () => navigator.pop(),
       ),
       publishActions: false,
-    );
+    ));
   }
 
   int successfulPrints = 0;

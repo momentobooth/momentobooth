@@ -32,6 +32,7 @@ class PhotoDetailsScreenController extends ScreenControllerBase<PhotoDetailsScre
       description: "Return to the gallery screen.",
       examples: backPhrasesExamples
     ),
+    if (viewModel.showGetQrButton)
     AppAction(
       name: "share_with_qr_code_dialog",
       callback: (_, response) { onClickGetQR(); response(true, "Uploading the picture to get a QR code"); },
@@ -39,6 +40,7 @@ class PhotoDetailsScreenController extends ScreenControllerBase<PhotoDetailsScre
       description: "Upload the photo, generate a QR code and display it in a dialog to share the photo.",
       examples: getQRPhrasesExamples,
     ),
+    if (viewModel.showPrintButton && viewModel.printEnabled)
     AppAction(
       name: "open_print_dialog",
       callback: (_, response) { onClickPrint(); response(true, "Opening the print dialog"); },
@@ -61,7 +63,7 @@ class PhotoDetailsScreenController extends ScreenControllerBase<PhotoDetailsScre
   }
 
   void onClickGetQR() {
-    registerActionCall(const AppActionCall(tool: "get_qr"));
+    registerActionCall(const AppActionCall(tool: "share_with_qr_code_dialog"));
     if (viewModel.file == null) {
       logError("File is null when trying to get QR code");
       return;

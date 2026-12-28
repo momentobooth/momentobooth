@@ -26,6 +26,9 @@ import 'package:momento_booth/views/settings_overlay/settings_overlay_view_model
 
 class SettingsOverlayController extends ScreenControllerBase<SettingsOverlayViewModel> {
 
+  @override
+  String get scopeName => "Settings";
+
   final comboboxKey = GlobalKey<ComboBoxState>(debugLabel: 'Combobox Key');
 
   TextEditingController? _clickSfxFileController;
