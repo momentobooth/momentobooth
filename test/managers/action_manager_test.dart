@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobx/mobx.dart';
 import 'package:momento_booth/main.dart';
 import 'package:momento_booth/managers/action_manager.dart';
@@ -14,7 +18,41 @@ AppAction _action(String name, [Function(Map<String, dynamic>, Function(bool, St
   callback: callback ?? (_, response) => response(true, "$name done"),
 );
 
+/// Has actions for as long as it is on the stack, like the controllers of the real screens.
+class _Screen extends StatefulWidget {
+
+  final String name;
+  final List<AppAction> actions;
+
+  const _Screen({super.key, required this.name, required this.actions});
+
+  @override
+  State<_Screen> createState() => _ScreenState();
+
+}
+
+class _ScreenState extends State<_Screen> {
+
+  @override
+  void initState() {
+    super.initState();
+    getIt<ActionManager>().pushActions(() => widget.actions, widget.name, this);
+  }
+
+  @override
+  void dispose() {
+    getIt<ActionManager>().pop(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(widget.name);
+
+}
+
 void main() {
+
+  TestWidgetsFlutterBinding.ensureInitialized();
 
   late FakeSettingsManager settings;
   late ActionManager manager;
@@ -93,6 +131,59 @@ void main() {
     await manager.callAction("throws_later");
 
     expect(responses.map((response) => response.success), [false, false]);
+  });
+
+  group('calls in the same burst', () {
+    Widget screen(String name, List<AppAction> actions) => _Screen(key: ValueKey(name), name: name, actions: actions);
+
+    testWidgets('a repeated call does not open the same screen twice', (tester) async {
+      late final GoRouter router;
+      int opened = 0;
+      router = GoRouter(routes: [
+        GoRoute(path: '/', builder: (_, _) => screen("Navigation Screen", [
+          _action("gallery", (_, response) {
+            opened++;
+            unawaited(router.push('/gallery'));
+            response(true, "Opening gallery");
+          }),
+        ])),
+        GoRoute(path: '/gallery', builder: (_, _) => screen("Gallery Screen", [_action("back")])),
+      ]);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(FluentApp.router(routerConfig: router));
+
+      unawaited(manager.callAction("gallery"));
+      unawaited(manager.callAction("gallery"));
+      unawaited(manager.callAction("back"));
+      await tester.pumpAndSettle();
+
+      expect(opened, 1);
+      expect(manager.currentScopes, ["Navigation Screen", "Gallery Screen"]);
+      expect(responses.map((response) => response.success), [true, false, true]);
+    });
+
+    testWidgets('are answered in order, also when one is invalid or takes long', (tester) async {
+      final printed = Completer<void>();
+      manager.pushActions(() => [_action("print", (_, _) => printed.future), _action("continue")], "Screen", Object());
+
+      unawaited(manager.callAction("print"));
+      unawaited(manager.callAction("continue"));
+      unawaited(manager.refuseAction("invalid"));
+      unawaited(manager.callAction("continue"));
+      await tester.pumpAndSettle();
+
+      expect(responses.map((response) => response.message), ["continue done", "invalid", "continue done"]);
+      printed.complete();
+    });
+
+    // The frame of the test is never drawn, like in a minimized window.
+    test('are executed when the screen is not updated', () async {
+      manager.pushActions(() => [_action("continue")], "Screen", Object());
+
+      await Future.wait([manager.callAction("continue"), manager.callAction("continue")]);
+
+      expect(responses, hasLength(2));
+    });
   });
 
   test('actions follow the state they depend on', () {

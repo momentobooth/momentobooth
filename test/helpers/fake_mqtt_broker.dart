@@ -13,11 +13,14 @@ class FakeMqttBroker {
   final List<({String topic, String payload})> published = [];
   final Set<String> subscriptions = {};
 
+  /// The last will of the client, which is added to [published] when the client is gone.
+  ({String topic, String payload})? _will;
+
   FakeMqttBroker._(this._server) {
     _server.listen((socket) {
       _client = socket;
       _buffer = [];
-      socket.listen(_onData, onError: (_) {});
+      socket.listen(_onData, onError: (_) {}, onDone: _publishWill);
     });
   }
 
@@ -48,9 +51,15 @@ class FakeMqttBroker {
     }
   }
 
+  void _publishWill() {
+    if (_will case final will?) published.add(will);
+    _will = null;
+  }
+
   void _onPacket(int header, List<int> body) {
     switch (header >> 4) {
       case 1: // CONNECT
+        _will = _readWill(body);
         _send(0x20, [0, 0, 0]);
       case 3: // PUBLISH
         final topic = _readString(body, 0);
@@ -71,7 +80,24 @@ class FakeMqttBroker {
         _send(0xB0, [body[0], body[1], 0, for (final _ in topics) 0]);
       case 12: // PINGREQ
         _send(0xD0, []);
+      case 14: // DISCONNECT, a normal one (without a reason or with reason 0) discards the will.
+        if (body.isEmpty || body.first == 0) _will = null;
+        // The client leaves it to the broker to close the connection.
+        _publishWill();
+        _client!.destroy();
     }
+  }
+
+  ({String topic, String payload})? _readWill(List<int> body) {
+    int position = _readString(body, 0).end + 1; // Protocol name and version
+    final hasWill = body[position] & 4 > 0;
+    position += 3; // Flags and keep alive
+    final properties = _variableLength(body, position)!;
+    position = _readString(body, properties.end + properties.value).end; // Client identifier
+    if (!hasWill) return null;
+    final willProperties = _variableLength(body, position)!;
+    final topic = _readString(body, willProperties.end + willProperties.value);
+    return (topic: topic.value, payload: _readString(body, topic.end).value);
   }
 
   List<String> _readTopics(List<int> body, {required int bytesAfterTopic}) {

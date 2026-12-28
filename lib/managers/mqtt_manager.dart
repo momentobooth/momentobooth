@@ -36,6 +36,8 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
   MqttIntegrationSettings? _currentSettings;
   MqttServerClient? _client;
 
+  static const _listeningTopic = "actions/listening";
+
   Map<String, dynamic> _lastPublishedStats = {};
   String _lastPublishedRoute = "";
   CaptureState _lastPublishedCaptureState = CaptureState.idle;
@@ -116,6 +118,17 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
         ..useWebSocket = newSettings.useWebSocket
         ..secure = newSettings.secure
         ..autoReconnect = true
+        // The broker publishes this when the app closes, crashes or loses its connection. Otherwise the retained state
+        // would keep telling that the booth listens.
+        ..connectionMessage = (MqttConnectMessage()
+          ..withClientIdentifier(newSettings.clientId)
+          ..startClean()
+          ..will()
+          ..withWillQos(MqttQos.atMostOnce)
+          ..withWillRetain()
+          ..withWillTopic("${newSettings.rootTopic}/$_listeningTopic")
+          ..withWillPayload((MqttPayloadBuilder()..addUTF8String("false")).payload!))
+        ..disconnectMessage = MqttDisconnectMessage().withReasonCode(MqttDisconnectReasonCode.disconnectWithWillMessage)
         // The client only takes these over when it connects, so they have to be set before.
         ..onAutoReconnect = (() {
           _connectionState = ConnectionState.connecting;
@@ -277,7 +290,7 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
   }
 
   void _publishListeningState(bool isListening) {
-    _publish("actions/listening", isListening ? "true" : "false", retain: true);
+    _publish(_listeningTopic, isListening ? "true" : "false", retain: true);
   }
 
   void _publishLastResponse(AppActionResponse? response) {
@@ -358,8 +371,9 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
     logInfo("Received settings update from MQTT");
     Settings settings = Settings.fromJson(jsonDecode(message));
     getIt<SettingsManager>().updateAndSave(settings.copyWith(
-      // Don't copy these settings from MQTT
+      // Don't copy these settings from MQTT. In particular, others should not be able to turn on the control API.
       mqttIntegration: getIt<SettingsManager>().settings.mqttIntegration,
+      control: getIt<SettingsManager>().settings.control,
     ));
     logInfo("Loaded settings data from MQTT");
   }
@@ -379,7 +393,7 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
     final json = _tryDecodeObject(message);
     if (json == null) {
       // Home Assistant's select entity sends only the name of the action.
-      getIt<ActionManager>().callAction(message);
+      unawaited(getIt<ActionManager>().callAction(message));
       return;
     }
 
@@ -387,10 +401,10 @@ abstract class MqttManagerBase extends Subsystem with Store, Logger {
     try {
       call = AppActionCall.fromJson(json);
     } catch (e) {
-      getIt<ActionManager>().refuseAction("Invalid action call: $e");
+      unawaited(getIt<ActionManager>().refuseAction("Invalid action call: $e"));
       return;
     }
-    getIt<ActionManager>().callAction(call.tool, parameters: call.arguments);
+    unawaited(getIt<ActionManager>().callAction(call.tool, parameters: call.arguments));
   }
 
   void _onNotifyMessage(String message) {

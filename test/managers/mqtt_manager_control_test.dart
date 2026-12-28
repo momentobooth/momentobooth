@@ -49,6 +49,8 @@ Future<void> _waitUntil(bool Function() condition, String description) async {
 
 void main() {
 
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late FakeMqttBroker broker;
   late FakeSettingsManager settings;
   late ActionManager actions;
@@ -174,6 +176,28 @@ void main() {
     await _waitUntil(() => broker.subscriptions.length == 1, "the client stopped listening");
     await _waitUntil(() => broker.payloadsOf(selectTopic).last.isEmpty, "the actions are removed from Home Assistant");
     expect(broker.payloadsOf("booth/actions/list").last, isEmpty);
+  });
+
+  test('tells that the booth no longer listens when the connection ends', () async {
+    await connect();
+    await _waitUntil(() => broker.payloadsOf("booth/actions/listening").lastOrNull == "true", "the booth listens");
+    broker.dropConnection();
+    await _waitUntil(() => broker.payloadsOf("booth/actions/listening").contains("false"), "a lost connection is reported");
+    await _waitUntil(() => broker.payloadsOf("booth/actions/listening").last == "true", "the booth listens again");
+
+    settings.settings = settings.settings.copyWith.mqttIntegration(enable: false);
+    await _waitUntil(() => broker.payloadsOf("booth/actions/listening").last == "false", "turning off MQTT is reported");
+  });
+
+  test('settings from MQTT cannot turn on control', () async {
+    settings.settings = settings.settings.copyWith.control(enable: false);
+    await connect();
+    await _waitUntil(() => broker.subscriptions.contains("booth/update_settings"), "the client subscribed");
+
+    broker.send("booth/update_settings", jsonEncode(settings.settings.copyWith(captureDelaySeconds: 9).copyWith.control(enable: true)));
+
+    await _waitUntil(() => settings.settings.captureDelaySeconds == 9, "the settings are updated");
+    expect(settings.settings.control.enable, isFalse);
   });
 
   test('a notification comes through after someone touched the screen', () async {

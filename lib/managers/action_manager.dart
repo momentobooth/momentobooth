@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:mobx/mobx.dart';
 import 'package:momento_booth/main.dart';
 import 'package:momento_booth/managers/_all.dart';
@@ -44,6 +45,12 @@ abstract class ActionManagerBase extends Subsystem with Store, Logger {
   bool get allowControl => getIt<SettingsManager>().settings.control.enable;
 
   Timer? _actionListeningTimer;
+
+  /// Frames are not drawn while the window is minimized, so waiting for one needs a limit.
+  static const _maxFrameWait = Duration(milliseconds: 250);
+
+  /// Completes when the screen shows the result of the last action call, null when it already does.
+  Completer<void>? _screenUpdate;
 
   // ////////////// //
   // Initialization //
@@ -115,18 +122,40 @@ abstract class ActionManagerBase extends Subsystem with Store, Logger {
     logInfo("Setting response for most recent action call to $response");
   }
 
-  /// Reports an action call that is not executed, so the external application does not wait for a result.
-  void refuseAction(String reason) {
+  /// Reports an action call that cannot be executed, so the external application does not wait for a result.
+  Future<void> refuseAction(String reason) => _enqueue(() async => _refuse(reason));
+
+  Future<void> callAction(String actionName, {Map<String, dynamic> parameters = const {}}) {
+    return _enqueue(() => _executeAction(actionName, parameters));
+  }
+
+  /// Handles a call once the screen shows the result of the previous one. Otherwise, a call that is received right after
+  /// another one would still find the actions of the screen that is being left.
+  Future<void> _enqueue(Future<void> Function() handleCall) async {
+    final previousScreenUpdate = _screenUpdate;
+    final screenUpdate = _screenUpdate = Completer<void>();
+    if (previousScreenUpdate != null) await previousScreenUpdate.future;
+
+    // The next call only waits for the screen and not for the action itself, which can take long.
+    final handled = handleCall();
+    unawaited(SchedulerBinding.instance.endOfFrame.timeout(_maxFrameWait, onTimeout: () {}).then((_) {
+      if (_screenUpdate == screenUpdate) _screenUpdate = null;
+      screenUpdate.complete();
+    }));
+    await handled;
+  }
+
+  void _refuse(String reason) {
     logWarning("Action call refused: $reason");
     setResponseForAction(false, reason);
   }
 
-  Future<void> callAction(String actionName, {Map<String, dynamic> parameters = const {}}) async {
-    if (!allowControl) return refuseAction("Cannot execute '$actionName': control is disabled in the settings");
-    if (_blockWithPhysicalInteraction) return refuseAction("Cannot execute '$actionName': someone is using the screen");
+  Future<void> _executeAction(String actionName, Map<String, dynamic> parameters) async {
+    if (!allowControl) return _refuse("Cannot execute '$actionName': control is disabled in the settings");
+    if (_blockWithPhysicalInteraction) return _refuse("Cannot execute '$actionName': someone is using the screen");
 
     AppAction? action = current.firstWhereOrNull((a) => a.name == actionName);
-    if (action == null) return refuseAction("Action '$actionName' is not available right now");
+    if (action == null) return _refuse("Action '$actionName' is not available right now");
 
     logInfo("Calling action $actionName ${parameters.isNotEmpty ? "with parameters $parameters" : "without parameters"}");
     _lastRemoteActionAt = DateTime.now();

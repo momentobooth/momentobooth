@@ -18,10 +18,10 @@ The app only listens to `actions/execute` and `notify` while the control API is 
 | --- | --- | --- |
 | `actions/list` | `JSON Array` | Current available actions for the visible page/dialog. |
 | `actions/execute` | `JSON Object` or `String` | Publish here to trigger an action, either as an object with `tool` and optionally `arguments`, or as only the name of the action. |
-| `actions/execute/result` | `JSON Object` | Response to the last message on `actions/execute`. Every message gets one, also when the action is refused, unknown or fails. |
+| `actions/execute/result` | `JSON Object` | Response to the last message on `actions/execute`. Every message gets one, also when the action is refused, unknown or fails. Messages that arrive shortly after each other are handled in order, each one when the screen shows the result of the previous one. |
 | `actions/scopes` | `JSON Array` | The current navigation stack (e.g., `["Gallery", "Print Dialog"]`). |
-| `actions/listening` | `Boolean` | `true` if the app is currently accepting external commands. |
-| `actions/call_history` | `JSON Map` | Recently executed actions of the screens within the retention window, both by users and by external applications. Actions within a dialog, such as `set_copies`, are not included. |
+| `actions/listening` | `Boolean` | `true` if the app is currently accepting external commands. The MQTT broker sets it to `false` when the app closes or loses its connection. |
+| `actions/call_history` | `JSON Map` | Recently executed actions of the screens, both by users and by external applications. Actions older than the retention duration are removed when the next one is executed, so check the timestamps when the age matters. Actions within a dialog, such as `set_copies`, are not included. |
 | `notify` | `String` or `JSON Object` | Publish text here to display a toast notification on screen, see [Notifications](#notifications). |
 
 ### Home Assistant Integration
@@ -45,6 +45,14 @@ To prevent interference between physical users and remote controls, the `listeni
 
 * The current scope has no defined actions (e.g., Settings or Capture screens).
 * **Local Interaction**: A user touches or clicks the screen. Remote control is disabled for a configurable duration after the last touch.
+
+### Dialogs
+
+A dialog is a scope of its own. While it is open, only its own actions are available, and they end as soon as it closes. The following dialogs have no actions, because they are meant for the operator. They have to be closed on the screen:
+
+* The dialog to open a project, when no project is open.
+* The PIN code dialog of the settings.
+* The warnings that no capture mode is enabled, or that recording a video needs a gPhoto2 camera.
 
 ### Notifications
 
