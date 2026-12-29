@@ -93,6 +93,21 @@ Specific situations that always deserve a question:
 - **Workaround**: is there an upstream issue or fix, and is the workaround named and contained?
 - **Tests**: are they in proportion to the cost of manual verification, and do they test behaviour at a stable boundary rather than the implementation? Ask about missing tests for pure logic, and about tests that will break on every small change
 
+## Step 7: weigh the findings
+
+The type of a finding (issue, question, suggestion) says how sure you are and which principle it concerns. It does not say how much the finding matters, so give each one a weight as well:
+
+- **Core**: the change does not reach its goal, or goes the wrong way, as long as this is open
+- **Small, but before merging**: clear and limited, and it belongs in this change
+- **Optional**: worth raising, up to the author, possibly as a follow-up
+
+Points to keep in mind:
+
+- First check whether the change solves the problem from step 3, using the code, the test results and the discussion. A known failure that the author reports, or a claimed effect that nothing supports, is usually core
+- A question is core when its answer could change the approach. An unanswered question is not automatically minor
+- A deviation from a rule has to be handled before merging, but is often small, such as a missing changelog line
+- Do not raise a weight to have something to report, and do not lower one to be polite. Most reviews have no more than one or two core findings, and none is a valid result
+
 ## Context on how decisions are made
 
 - Many decisions are made in conversations between the maintainers that are not on GitHub. When a choice has no visible rationale, **ask** about it instead of assuming it is wrong
@@ -105,19 +120,24 @@ Specific situations that always deserve a question:
 
 Write in the language of the conversation; use English when the result is meant for GitHub. Keep it short.
 
-1. **Verdict**, one of:
-   - *On track*
-   - *On track, with questions*
-   - *Reconsider the approach*: a clearly better approach exists, worth changing before merging
-   - *Take the concept, not the code*: the idea is useful, but reworking the implementation would cost more than starting again from the concept
+1. **Verdict**: two separate answers, so a good approach does not hide that the change is not finished
+   - **Direction**, one of:
+     - *Right direction*: no clearly better approach
+     - *Undecided*: the approach depends on the answer to a core question, so name that question
+     - *Reconsider the approach*: a clearly better approach exists, worth changing before merging
+     - *Take the concept, not the code*: the idea is useful, but reworking the implementation would cost more than starting again from the concept
+   - **Merging**, one of:
+     - *Ready*: nothing has to happen first
+     - *After small points*: only small findings are open
+     - *Not yet*: at least one core finding is open, so name the most important one here
 
-   Follow it with one sentence on why. The verdict is about the approach: rule deviations that can be fixed locally do not change it, and are listed as issues.
+   Follow it with one sentence on why. Rule deviations that can be fixed locally do not change the direction, only the answer on merging. This is advice; the maintainers decide.
 2. **Classification**: central or peripheral, hard or easy to reverse, and the resulting depth
 3. **Problem as understood**: two or three sentences
 4. **Alternatives considered**: a table with each approach (including the PR's), what it means in practice, and how it compares
 5. **Fits well** (optional): at most three short points where the change follows the principles in a way worth keeping
-6. **Findings**, grouped as issues (rule deviations), questions and suggestions. Each one names the principle or pattern it relates to, the location, and a concrete alternative. An objection to the direction without a concrete alternative is phrased as a question
+6. **Findings**, grouped by weight under the headings *Core*, *Small, but before merging* and *Optional*, with the most important one first. Label each one as an issue (rule deviation or a goal that is not reached), question or suggestion. Each one names the principle or pattern it relates to, the location, and a concrete alternative. An objection to the direction without a concrete alternative is phrased as a question
 7. **Follow-ups**: valuable work that is out of scope for this PR
 8. **Notes on the principles** (optional): where a principle seemed wrong, missing or impossible to follow, with a proposed change to `documentation/src/engineering_principles.md`
 
-Leave out empty sections. Do not pad the review: "On track" with no findings is a valid result.
+Leave out empty sections. Do not pad the review: *Right direction* and *Ready* with no findings is a valid result.
